@@ -382,9 +382,9 @@ def inject_styles() -> None:
 def get_secret(name: str) -> str:
     value = os.getenv(name, "")
     if value:
-        return value
+        return value.strip()
     try:
-        return str(st.secrets.get(name, ""))
+        return str(st.secrets.get(name, "")).strip()
     except Exception:
         return ""
 
@@ -395,6 +395,36 @@ def secret_available(provider: str) -> bool:
         "Anthropic": ("ANTHROPIC_API_KEY",),
     }
     return any(bool(get_secret(name)) for name in names.get(provider, ()))
+
+
+def llm_config_issue(config: LLMConfig) -> str:
+    """Return a safe, actionable configuration error for the selected provider."""
+    if not config.model.strip():
+        return "Укажите название модели."
+    if config.mode == "local":
+        if not config.endpoint.strip():
+            return "Укажите адрес локального сервера Ollama."
+        return ""
+
+    api_key = config.api_key.strip()
+    if not api_key:
+        return (
+            "Для облачного режима нужен API-ключ. Добавьте его в Streamlit Secrets "
+            "или введите в поле «API-ключ»."
+        )
+    if not api_key.isascii() or any(character.isspace() for character in api_key):
+        return (
+            "API-ключ содержит кириллицу, пробелы или другие недопустимые символы. "
+            "В Streamlit Cloud откройте Manage app → Settings → Secrets и замените "
+            "значение OPENAI_API_KEY или ANTHROPIC_API_KEY на настоящий ключ провайдера. "
+            'Используйте формат: OPENAI_API_KEY = "sk-..."'
+        )
+    if not api_key.startswith("sk-"):
+        return (
+            "Значение API-ключа не похоже на ключ OpenAI или Anthropic: оно должно "
+            "начинаться с «sk-». Проверьте секрет в Streamlit Cloud."
+        )
+    return ""
 
 
 def render_sidebar() -> LLMConfig:
@@ -497,13 +527,15 @@ def render_sidebar() -> LLMConfig:
                 max_tokens=max_tokens,
             )
             st.caption("В облачном режиме содержимое запросов отправляется выбранному API.")
+            config_issue = llm_config_issue(config)
+            if config.api_key and config_issue:
+                st.error(config_issue)
 
         connection_label = "Проверить подключение"
         if st.button(connection_label, width="stretch"):
-            if not config.model:
-                st.error("Укажите название модели.")
-            elif not llm_ready(config):
-                st.error("Для облачного режима нужен API-ключ.")
+            config_issue = llm_config_issue(config)
+            if config_issue:
+                st.error(config_issue)
             else:
                 with st.spinner("Проверяю модель…"):
                     try:
@@ -550,11 +582,7 @@ def render_header() -> None:
 
 
 def llm_ready(config: LLMConfig) -> bool:
-    if not config.model:
-        return False
-    if config.mode == "local":
-        return bool(config.endpoint)
-    return bool(config.api_key)
+    return not llm_config_issue(config)
 
 
 def call_llm(
@@ -564,8 +592,9 @@ def call_llm(
     max_tokens: int | None = None,
     json_mode: bool = False,
 ) -> str:
-    if not llm_ready(config):
-        raise LLMError("Модель не настроена. Укажите адрес Ollama или API-ключ.")
+    config_issue = llm_config_issue(config)
+    if config_issue:
+        raise LLMError(config_issue)
 
     token_limit = max_tokens or config.max_tokens
     try:
@@ -660,8 +689,9 @@ def call_vision_llm(
     system_prompt: str = "Ты анализируешь архитектурные чертежи и возвращаешь только JSON.",
     max_tokens: int | None = None,
 ) -> str:
-    if not llm_ready(config):
-        raise LLMError("Для проверки чертежа настройте Ollama или облачный API.")
+    config_issue = llm_config_issue(config)
+    if config_issue:
+        raise LLMError(config_issue)
     token_limit = max_tokens or config.max_tokens
     image_b64 = base64.b64encode(image_bytes).decode("ascii")
 
