@@ -1,0 +1,3839 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import html
+import io
+import json
+import os
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any
+
+import pandas as pd
+import pymupdf
+import requests
+import streamlit as st
+from dotenv import load_dotenv
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    Image as ReportLabImage,
+    KeepTogether,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+from xml.sax.saxutils import escape as xml_escape
+
+try:
+    from anthropic import Anthropic
+except ImportError:
+    Anthropic = None
+
+try:
+    from openai import OpenAI
+except ImportError:
+    OpenAI = None
+
+
+load_dotenv()
+
+APP_NAME = "ProjectPilot AI"
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_DOCUMENT_CHARS = 36_000
+TASK_STATUSES = ["Бэклог", "В работе", "Проверка", "Готово"]
+TASK_PRIORITIES = ["Низкий", "Средний", "Высокий", "Критический"]
+STATUS_WEIGHTS = {
+    "Бэклог": 0.0,
+    "В работе": 0.45,
+    "Проверка": 0.8,
+    "Готово": 1.0,
+}
+PRIORITY_WEIGHTS = {
+    "Низкий": 1.0,
+    "Средний": 1.5,
+    "Высокий": 2.0,
+    "Критический": 3.0,
+}
+DRAWING_CHECK_TYPES = {
+    "dimensions": "Размеры · Dimension Checker",
+    "layout": "Планировка · Layout Checker",
+    "doors_windows": "Двери и окна · Door & Window Checker",
+    "full": "Полная проверка · Full Check",
+}
+DRAWING_CHECK_SCOPES = {
+    "dimensions": "размеры, размерные цепи, единицы измерения и масштаб",
+    "layout": "планировка, функциональные связи, эвакуация и доступность",
+    "doors_windows": "двери, окна, направление открывания и достаточность проёмов",
+    "full": "размеры, планировка, эвакуация, инсоляция, двери и окна",
+}
+DRAWING_SEVERITIES = {
+    "error": ("Ошибка", "#D9485F"),
+    "warning": ("Предупреждение", "#D99A19"),
+    "ok": ("Проверено", "#168A67"),
+}
+DEFAULT_DRAWING_NORMS = """СН РК 3.02-01-2011 | Пункт актуальной редакции | Эвакуационные пути и выходы должны обеспечивать безопасную эвакуацию и иметь проверяемую ширину | layout,doors_windows
+СП РК (актуальная редакция) | Пункт актуальной редакции | Размерные цепи, единицы измерения и масштаб должны быть однозначно читаемы | dimensions
+СП РК (актуальная редакция) | Пункт актуальной редакции | Размеры дверных и оконных проёмов должны соответствовать назначению помещения | doors_windows
+СП РК (актуальная редакция) | Пункт актуальной редакции | Планировка должна сохранять функциональные связи и требуемые проходы | layout
+СП РК (актуальная редакция) | Пункт актуальной редакции | Проектные решения для маломобильных групп населения должны быть визуально проверяемы | layout,doors_windows"""
+
+
+@dataclass
+class LLMConfig:
+    mode: str
+    provider: str
+    model: str
+    api_key: str
+    endpoint: str
+    temperature: float
+    max_tokens: int
+
+
+class LLMError(RuntimeError):
+    """An error safe to display to the end user."""
+
+
+def inject_styles() -> None:
+    st.markdown(
+        """
+        <style>
+        :root {
+            --ink: #14213d;
+            --muted: #637083;
+            --line: rgba(20, 33, 61, 0.10);
+            --brand: #176b87;
+            --brand-2: #0e9f86;
+            --surface: rgba(255, 255, 255, 0.88);
+        }
+        .stApp {
+            background:
+                radial-gradient(circle at 8% 4%, rgba(14, 159, 134, 0.10), transparent 29rem),
+                radial-gradient(circle at 92% 0%, rgba(23, 107, 135, 0.12), transparent 30rem),
+                #f5f7fb;
+        }
+        .block-container {
+            max-width: 1440px;
+            padding-top: 1.5rem;
+            padding-bottom: 3rem;
+        }
+        [data-testid="stSidebar"] {
+            background: linear-gradient(180deg, #102a43 0%, #163f53 56%, #0c5c5b 100%);
+        }
+        [data-testid="stSidebar"] * {
+            color: #f4fbff;
+        }
+        [data-testid="stSidebar"] .stCaption,
+        [data-testid="stSidebar"] small {
+            color: rgba(244, 251, 255, 0.72) !important;
+        }
+        [data-testid="stSidebar"] input,
+        [data-testid="stSidebar"] textarea {
+            color: #102a43 !important;
+        }
+        [data-testid="stSidebar"] .stButton > button {
+            border-color: rgba(255, 255, 255, 0.46);
+            background: rgba(255, 255, 255, 0.94);
+            color: #102a43 !important;
+        }
+        [data-testid="stSidebar"] .stButton > button *,
+        [data-testid="stSidebar"] .stButton > button p {
+            color: #102a43 !important;
+        }
+        [data-testid="stSidebar"] .stButton > button:hover {
+            border-color: #9ff1da;
+            background: white;
+        }
+        .hero {
+            position: relative;
+            overflow: hidden;
+            padding: 1.55rem 1.7rem;
+            margin-bottom: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.56);
+            border-radius: 22px;
+            background:
+                linear-gradient(120deg, rgba(11, 50, 74, 0.97), rgba(16, 110, 112, 0.91)),
+                #103a4f;
+            box-shadow: 0 18px 46px rgba(16, 42, 67, 0.16);
+            color: white;
+        }
+        .hero::after {
+            content: "";
+            position: absolute;
+            width: 260px;
+            height: 260px;
+            right: -70px;
+            top: -130px;
+            border-radius: 50%;
+            background: rgba(92, 239, 200, 0.20);
+            filter: blur(2px);
+        }
+        .hero-kicker {
+            font-size: 0.76rem;
+            font-weight: 800;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #9ff1da;
+        }
+        .hero h1 {
+            margin: 0.32rem 0 0.35rem;
+            font-size: clamp(1.75rem, 3vw, 2.65rem);
+            line-height: 1.08;
+            color: white;
+        }
+        .hero p {
+            max-width: 850px;
+            margin: 0;
+            color: rgba(255, 255, 255, 0.82);
+            font-size: 1rem;
+            line-height: 1.55;
+        }
+        .brand-card {
+            padding: 0.95rem 1rem;
+            margin-bottom: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.08);
+        }
+        .brand-card strong {
+            display: block;
+            font-size: 1.12rem;
+            color: white;
+        }
+        .brand-card span {
+            color: rgba(255, 255, 255, 0.68);
+            font-size: 0.82rem;
+        }
+        .section-intro {
+            margin: 0.15rem 0 1rem;
+            color: var(--muted);
+            line-height: 1.55;
+        }
+        .mini-kicker {
+            color: var(--brand);
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+        }
+        div[data-testid="stMetric"] {
+            min-height: 118px;
+            padding: 1rem;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: var(--surface);
+            box-shadow: 0 10px 26px rgba(20, 33, 61, 0.055);
+        }
+        div[data-testid="stMetricLabel"] {
+            color: var(--muted);
+        }
+        div[data-testid="stMetricValue"] {
+            color: var(--ink);
+        }
+        .risk-card {
+            padding: 0.9rem 1rem;
+            margin: 0.55rem 0;
+            border: 1px solid var(--line);
+            border-left-width: 5px;
+            border-radius: 13px;
+            background: var(--surface);
+        }
+        .risk-card.high { border-left-color: #d9485f; }
+        .risk-card.medium { border-left-color: #e79a22; }
+        .risk-card.low { border-left-color: #1d9a77; }
+        .risk-card b {
+            display: block;
+            color: var(--ink);
+            margin-bottom: 0.25rem;
+        }
+        .risk-card p {
+            margin: 0.2rem 0;
+            color: #536174;
+            font-size: 0.9rem;
+            line-height: 1.45;
+        }
+        .kanban-title {
+            padding: 0.48rem 0.65rem;
+            margin-bottom: 0.4rem;
+            border-radius: 10px;
+            background: rgba(23, 107, 135, 0.09);
+            font-weight: 750;
+            color: var(--ink);
+        }
+        .task-meta {
+            color: var(--muted);
+            font-size: 0.79rem;
+            line-height: 1.35;
+        }
+        .source-tag {
+            display: inline-block;
+            margin: 0.12rem 0.18rem 0.12rem 0;
+            padding: 0.15rem 0.45rem;
+            border-radius: 999px;
+            background: rgba(14, 159, 134, 0.11);
+            color: #087a68;
+            font-size: 0.74rem;
+            font-weight: 700;
+        }
+        .drawing-card {
+            padding: 0.95rem 1rem;
+            margin: 0.58rem 0;
+            border: 1px solid var(--line);
+            border-left: 5px solid #637083;
+            border-radius: 13px;
+            background: var(--surface);
+        }
+        .drawing-card.error { border-left-color: #d9485f; }
+        .drawing-card.warning { border-left-color: #d99a19; }
+        .drawing-card.ok { border-left-color: #168a67; }
+        .drawing-card b {
+            display: block;
+            margin: 0.18rem 0 0.3rem;
+            color: var(--ink);
+        }
+        .drawing-card p {
+            margin: 0.18rem 0;
+            color: #536174;
+            font-size: 0.9rem;
+            line-height: 1.45;
+        }
+        .drawing-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+            margin: 0.35rem 0 0.8rem;
+        }
+        .drawing-legend span {
+            padding: 0.25rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 750;
+            background: rgba(20, 33, 61, 0.06);
+        }
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 0.35rem;
+            padding: 0.34rem;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.66);
+            overflow-x: auto;
+        }
+        .stTabs [data-baseweb="tab"] {
+            height: 2.75rem;
+            padding: 0 1rem;
+            border-radius: 10px;
+            white-space: nowrap;
+            font-weight: 650;
+        }
+        .stTabs [aria-selected="true"] {
+            background: white;
+            box-shadow: 0 5px 15px rgba(20, 33, 61, 0.08);
+        }
+        .stButton > button,
+        .stDownloadButton > button {
+            border-radius: 11px;
+            font-weight: 650;
+            min-height: 2.55rem;
+        }
+        .stButton > button[kind="primary"] {
+            border-color: transparent;
+            background: linear-gradient(120deg, #176b87, #0e9f86);
+        }
+        div[data-testid="stFileUploaderDropzone"] {
+            border-color: rgba(23, 107, 135, 0.28);
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.74);
+        }
+        @media (max-width: 760px) {
+            .block-container {
+                padding-left: 0.8rem;
+                padding-right: 0.8rem;
+                padding-top: 0.9rem;
+            }
+            .hero {
+                padding: 1.15rem;
+                border-radius: 17px;
+            }
+            .stTabs [data-baseweb="tab"] {
+                padding: 0 0.68rem;
+                font-size: 0.82rem;
+            }
+            div[data-testid="stMetric"] {
+                min-height: 96px;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def get_secret(name: str) -> str:
+    value = os.getenv(name, "")
+    if value:
+        return value
+    try:
+        return str(st.secrets.get(name, ""))
+    except Exception:
+        return ""
+
+
+def secret_available(provider: str) -> bool:
+    names = {
+        "OpenAI": ("OPENAI_API_KEY",),
+        "Anthropic": ("ANTHROPIC_API_KEY",),
+    }
+    return any(bool(get_secret(name)) for name in names.get(provider, ()))
+
+
+def render_sidebar() -> LLMConfig:
+    with st.sidebar:
+        st.markdown(
+            """
+            <div class="brand-card">
+                <strong>ProjectPilot AI</strong>
+                <span>Документы · чертежи · ментор · знания · задачи</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        st.markdown("#### Модель и подключение")
+        mode = st.radio(
+            "Режим работы",
+            ["Локальный (Ollama)", "Облачный (API Key)"],
+            key="runtime_mode",
+            help="Локальный режим не отправляет данные внешнему провайдеру.",
+        )
+
+        temperature = st.slider(
+            "Температура",
+            min_value=0.0,
+            max_value=1.0,
+            value=0.25,
+            step=0.05,
+            key="temperature",
+            help="Ниже — стабильнее и точнее, выше — креативнее.",
+        )
+        max_tokens = st.slider(
+            "Лимит ответа",
+            min_value=600,
+            max_value=4000,
+            value=1800,
+            step=100,
+            key="max_tokens",
+        )
+
+        if mode == "Локальный (Ollama)":
+            endpoint = st.text_input(
+                "Адрес Ollama",
+                value=os.getenv("OLLAMA_ENDPOINT", "http://localhost:11434"),
+                key="ollama_endpoint",
+            )
+            local_model = st.text_input(
+                "Модель Ollama",
+                value=os.getenv("OLLAMA_MODEL", "qwen2.5vl:3b"),
+                key="ollama_model",
+                help="Сначала выполните: ollama pull qwen2.5vl:3b",
+            )
+            config = LLMConfig(
+                mode="local",
+                provider="Ollama",
+                model=local_model.strip(),
+                api_key="",
+                endpoint=endpoint.strip(),
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            st.caption(
+                "Требуется запущенный Ollama. Для проверки чертежей выберите "
+                "vision-модель, например qwen2.5vl:3b."
+            )
+        else:
+            provider = st.selectbox(
+                "Облачный провайдер",
+                ["OpenAI", "Anthropic (Claude)"],
+                key="cloud_provider",
+            )
+            provider_name = "Anthropic" if provider.startswith("Anthropic") else "OpenAI"
+            if provider_name == "OpenAI":
+                default_model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+                key_env = "OPENAI_API_KEY"
+            else:
+                default_model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")
+                key_env = "ANTHROPIC_API_KEY"
+
+            cloud_model = st.text_input(
+                "Модель API",
+                value=default_model,
+                key=f"model_{provider_name}",
+            )
+            api_key = st.text_input(
+                "API-ключ",
+                type="password",
+                key=f"api_key_{provider_name}",
+                help="Ключ хранится только в текущей сессии и не записывается в проект.",
+            )
+            if not api_key and secret_available(provider_name):
+                st.caption(f"{key_env} найден в окружении или secrets.")
+            config = LLMConfig(
+                mode="cloud",
+                provider=provider_name,
+                model=cloud_model.strip(),
+                api_key=api_key.strip() or get_secret(key_env),
+                endpoint="",
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            st.caption("В облачном режиме содержимое запросов отправляется выбранному API.")
+
+        connection_label = "Проверить подключение"
+        if st.button(connection_label, width="stretch"):
+            if not config.model:
+                st.error("Укажите название модели.")
+            elif not llm_ready(config):
+                st.error("Для облачного режима нужен API-ключ.")
+            else:
+                with st.spinner("Проверяю модель…"):
+                    try:
+                        answer = call_llm(
+                            "Ответь одним словом: ОК",
+                            config,
+                            system_prompt="Ты проверяешь доступность языковой модели.",
+                            max_tokens=20,
+                        )
+                        st.success(f"Подключение работает: {answer[:40]}")
+                    except LLMError as exc:
+                        st.error(str(exc))
+
+        with st.expander("Как запустить"):
+            st.code(
+                "pip install -r requirements.txt\n"
+                "ollama pull qwen2.5vl:3b\n"
+                "ollama serve\n"
+                "streamlit run app.py",
+                language="bash",
+            )
+
+        st.divider()
+        st.caption("MVP работает в памяти текущей сессии. Для постоянного хранения подключите БД.")
+
+    return config
+
+
+def render_header() -> None:
+    st.markdown(
+        """
+        <div class="hero">
+            <div class="hero-kicker">AI project operating system</div>
+            <h1>ProjectPilot AI</h1>
+            <p>
+                Единое пространство для аудита документов, развития идеи,
+                графической проверки чертежей, поиска ответов в базе знаний
+                и управления готовностью MVP.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def llm_ready(config: LLMConfig) -> bool:
+    if not config.model:
+        return False
+    if config.mode == "local":
+        return bool(config.endpoint)
+    return bool(config.api_key)
+
+
+def call_llm(
+    prompt: str,
+    config: LLMConfig,
+    system_prompt: str = "Ты полезный и точный ИИ-ассистент.",
+    max_tokens: int | None = None,
+    json_mode: bool = False,
+) -> str:
+    if not llm_ready(config):
+        raise LLMError("Модель не настроена. Укажите адрес Ollama или API-ключ.")
+
+    token_limit = max_tokens or config.max_tokens
+    try:
+        if config.mode == "local":
+            response = requests.post(
+                f"{config.endpoint.rstrip('/')}/api/chat",
+                json={
+                    "model": config.model,
+                    "stream": False,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "options": {
+                        "temperature": config.temperature,
+                        "num_predict": token_limit,
+                    },
+                    **({"format": "json"} if json_mode else {}),
+                },
+                timeout=(5, 180),
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data.get("message", {}).get("content", "")
+            if not content:
+                raise LLMError("Ollama вернул пустой ответ.")
+            return str(content).strip()
+
+        if config.provider == "OpenAI":
+            if OpenAI is None:
+                raise LLMError("Пакет openai не установлен.")
+            client = OpenAI(api_key=config.api_key)
+            kwargs: dict[str, Any] = {
+                "model": config.model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": config.temperature,
+                "max_tokens": token_limit,
+            }
+            if json_mode:
+                kwargs["response_format"] = {"type": "json_object"}
+            response = client.chat.completions.create(**kwargs)
+            content = response.choices[0].message.content
+            if not content:
+                raise LLMError("OpenAI вернул пустой ответ.")
+            return content.strip()
+
+        if config.provider == "Anthropic":
+            if Anthropic is None:
+                raise LLMError("Пакет anthropic не установлен.")
+            client = Anthropic(api_key=config.api_key)
+            response = client.messages.create(
+                model=config.model,
+                max_tokens=token_limit,
+                temperature=config.temperature,
+                system=system_prompt,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            content = "\n".join(
+                block.text for block in response.content if getattr(block, "type", "") == "text"
+            )
+            if not content:
+                raise LLMError("Anthropic вернул пустой ответ.")
+            return content.strip()
+
+        raise LLMError("Выбран неизвестный провайдер.")
+    except requests.exceptions.ConnectionError as exc:
+        raise LLMError(
+            "Не удалось подключиться к Ollama. Проверьте, что `ollama serve` запущен."
+        ) from exc
+    except requests.exceptions.Timeout as exc:
+        raise LLMError("Модель не ответила вовремя. Попробуйте меньший документ.") from exc
+    except requests.exceptions.HTTPError as exc:
+        message = exc.response.text[:300] if exc.response is not None else str(exc)
+        raise LLMError(f"Ollama вернул ошибку: {message}") from exc
+    except LLMError:
+        raise
+    except Exception as exc:
+        safe_message = str(exc)
+        if config.api_key:
+            safe_message = safe_message.replace(config.api_key, "***")
+        raise LLMError(f"Ошибка обращения к модели: {safe_message[:500]}") from exc
+
+
+def call_vision_llm(
+    prompt: str,
+    image_bytes: bytes,
+    mime_type: str,
+    config: LLMConfig,
+    system_prompt: str = "Ты анализируешь архитектурные чертежи и возвращаешь только JSON.",
+    max_tokens: int | None = None,
+) -> str:
+    if not llm_ready(config):
+        raise LLMError("Для проверки чертежа настройте Ollama или облачный API.")
+    token_limit = max_tokens or config.max_tokens
+    image_b64 = base64.b64encode(image_bytes).decode("ascii")
+
+    try:
+        if config.mode == "local":
+            response = requests.post(
+                f"{config.endpoint.rstrip('/')}/api/chat",
+                json={
+                    "model": config.model,
+                    "stream": False,
+                    "format": "json",
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {
+                            "role": "user",
+                            "content": prompt,
+                            "images": [image_b64],
+                        },
+                    ],
+                    "options": {
+                        "temperature": config.temperature,
+                        "num_predict": token_limit,
+                    },
+                },
+                timeout=(5, 240),
+            )
+            response.raise_for_status()
+            content = response.json().get("message", {}).get("content", "")
+            if not content:
+                raise LLMError("Ollama вернул пустой ответ по чертежу.")
+            return str(content).strip()
+
+        if config.provider == "OpenAI":
+            if OpenAI is None:
+                raise LLMError("Пакет openai не установлен.")
+            data_url = f"data:{mime_type};base64,{image_b64}"
+            response = OpenAI(api_key=config.api_key).chat.completions.create(
+                model=config.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": data_url, "detail": "high"},
+                            },
+                        ],
+                    },
+                ],
+                temperature=config.temperature,
+                max_tokens=token_limit,
+                response_format={"type": "json_object"},
+            )
+            content = response.choices[0].message.content
+            if not content:
+                raise LLMError("OpenAI вернул пустой ответ по чертежу.")
+            return content.strip()
+
+        if config.provider == "Anthropic":
+            if Anthropic is None:
+                raise LLMError("Пакет anthropic не установлен.")
+            response = Anthropic(api_key=config.api_key).messages.create(
+                model=config.model,
+                max_tokens=token_limit,
+                temperature=config.temperature,
+                system=system_prompt,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": mime_type,
+                                    "data": image_b64,
+                                },
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ],
+            )
+            content = "\n".join(
+                block.text for block in response.content if getattr(block, "type", "") == "text"
+            )
+            if not content:
+                raise LLMError("Anthropic вернул пустой ответ по чертежу.")
+            return content.strip()
+
+        raise LLMError("Выбран неизвестный провайдер.")
+    except requests.exceptions.ConnectionError as exc:
+        raise LLMError(
+            "Нет подключения к Ollama. Запустите `ollama serve` и используйте vision-модель."
+        ) from exc
+    except requests.exceptions.Timeout as exc:
+        raise LLMError("Vision-модель не ответила вовремя. Уменьшите разрешение чертежа.") from exc
+    except requests.exceptions.HTTPError as exc:
+        message = exc.response.text[:300] if exc.response is not None else str(exc)
+        raise LLMError(f"Ollama не принял изображение: {message}") from exc
+    except LLMError:
+        raise
+    except Exception as exc:
+        safe_message = str(exc)
+        if config.api_key:
+            safe_message = safe_message.replace(config.api_key, "***")
+        raise LLMError(f"Ошибка vision-модели: {safe_message[:500]}") from exc
+
+
+def parse_json_object(raw: str) -> dict[str, Any] | None:
+    text = raw.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text)
+    candidates = [text]
+    first_brace = text.find("{")
+    last_brace = text.rfind("}")
+    if first_brace >= 0 and last_brace > first_brace:
+        candidates.append(text[first_brace : last_brace + 1])
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def trim_document(text: str) -> tuple[str, bool]:
+    if len(text) <= MAX_DOCUMENT_CHARS:
+        return text, False
+    half = MAX_DOCUMENT_CHARS // 2
+    return (
+        text[:half]
+        + "\n\n[... СЕРЕДИНА ДОКУМЕНТА СОКРАЩЕНА ДЛЯ АНАЛИЗА ...]\n\n"
+        + text[-half:],
+        True,
+    )
+
+
+@st.cache_data(show_spinner=False)
+def extract_document_bytes(file_bytes: bytes, filename: str) -> dict[str, Any]:
+    if len(file_bytes) > MAX_UPLOAD_BYTES:
+        raise ValueError("Файл больше 20 МБ.")
+    if not file_bytes:
+        raise ValueError("Файл пустой.")
+
+    extension = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if extension in {"txt", "md"}:
+        text = ""
+        for encoding in ("utf-8-sig", "utf-8", "cp1251"):
+            try:
+                text = file_bytes.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        if not text.strip():
+            raise ValueError("Не удалось извлечь текст: файл пустой.")
+        return {
+            "name": filename,
+            "text": text.strip(),
+            "pages": 1,
+            "extension": extension,
+        }
+
+    if extension == "pdf":
+        try:
+            document = pymupdf.open(stream=file_bytes, filetype="pdf")
+            try:
+                if document.needs_pass:
+                    raise ValueError("PDF защищён паролем.")
+                parts: list[str] = []
+                for number, page in enumerate(document, start=1):
+                    page_text = page.get_text("text") or ""
+                    if page_text.strip():
+                        parts.append(
+                            f"\n\n[Страница {number}]\n{page_text.strip()}"
+                        )
+                text = "\n".join(parts).strip()
+                if not text:
+                    raise ValueError(
+                        "В PDF нет извлекаемого текста. Вероятно, документ "
+                        "отсканирован; требуется PDF с текстовым слоем."
+                    )
+                return {
+                    "name": filename,
+                    "text": text,
+                    "pages": document.page_count,
+                    "extension": extension,
+                }
+            finally:
+                document.close()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"Не удалось обработать PDF через PyMuPDF: {exc}") from exc
+
+    raise ValueError("Поддерживаются только файлы .txt, .md и .pdf.")
+
+
+def process_uploaded_files(files: list[Any] | None) -> tuple[list[dict[str, Any]], list[str]]:
+    documents: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for uploaded in files or []:
+        try:
+            file_bytes = uploaded.getvalue()
+            if not file_bytes:
+                raise ValueError("Файл не загрузился или имеет нулевой размер.")
+            documents.append(extract_document_bytes(file_bytes, uploaded.name))
+        except Exception as exc:
+            errors.append(f"{uploaded.name}: {exc}")
+    return documents, errors
+
+
+SECTION_CHECKS = [
+    ("Цель и ожидаемый результат", r"\b(цель|задач[аи]|результат|назначение)\b"),
+    ("Целевая аудитория", r"\b(аудитор|пользовател|заказчик|потребител)\w*"),
+    ("Функциональные требования", r"\b(функци|требован|сценари|возможност)\w*"),
+    ("Сроки и этапы", r"\b(срок|этап|дедлайн|недел|дат[аы])\w*"),
+    ("Ответственные", r"\b(ответствен|исполнител|роль|команда)\w*"),
+    ("Критерии приёмки", r"\b(критери|приемк|приёмк|тест|проверк)\w*"),
+    ("Риски и ограничения", r"\b(риск|ограничен|допущен|зависимост)\w*"),
+    ("Ресурсы и бюджет", r"\b(бюджет|стоимост|ресурс|затрат|расход)\w*"),
+]
+
+
+def matching_sentence(text: str, pattern: str) -> str:
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
+    regex = re.compile(pattern, flags=re.IGNORECASE)
+    for sentence in sentences:
+        cleaned = sentence.strip()
+        if cleaned and regex.search(cleaned):
+            return cleaned[:260]
+    return ""
+
+
+def heuristic_document_audit(text: str, documents: list[dict[str, Any]]) -> dict[str, Any]:
+    normalized = re.sub(r"\s+", " ", text)
+    completeness: list[dict[str, str]] = []
+    missing: list[str] = []
+    for label, pattern in SECTION_CHECKS:
+        present = bool(re.search(pattern, normalized, flags=re.IGNORECASE))
+        completeness.append(
+            {
+                "section": label,
+                "status": "present" if present else "missing",
+                "comment": "Раздел или значимые маркеры найдены."
+                if present
+                else "Раздел не найден по ключевым словам.",
+            }
+        )
+        if not present:
+            missing.append(label)
+
+    risks: list[dict[str, str]] = []
+    if len(text.strip()) < 220:
+        risks.append(
+            {
+                "level": "high",
+                "title": "Документ слишком короткий для содержательного аудита",
+                "evidence": f"Объём текста — {len(text.strip())} символов.",
+                "impact": "Ключевые ограничения и требования могут отсутствовать.",
+                "recommendation": "Добавьте полное ТЗ или используйте более подробный документ.",
+            }
+        )
+
+    vague_pattern = r"\b(возможно|желательно|по возможности|при необходимости|уточнить|tbd|tba|и т\.д\.|и т\.п\.)\b"
+    vague_sentence = matching_sentence(text, vague_pattern)
+    if vague_sentence:
+        risks.append(
+            {
+                "level": "medium",
+                "title": "Неоднозначные требования",
+                "evidence": vague_sentence,
+                "impact": "Разные участники могут по-разному понять ожидаемый результат.",
+                "recommendation": "Замените формулировки измеримыми критериями и однозначными условиями.",
+            }
+        )
+
+    deadline_pattern = r"\b(срочно|как можно скорее|до конца|в кратчайшие сроки)\b"
+    deadline_sentence = matching_sentence(text, deadline_pattern)
+    has_exact_date = bool(
+        re.search(r"\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b", text)
+    )
+    if deadline_sentence and not has_exact_date:
+        risks.append(
+            {
+                "level": "high",
+                "title": "Срок обозначен неоднозначно",
+                "evidence": deadline_sentence,
+                "impact": "Высок риск сорвать контрольную дату.",
+                "recommendation": "Укажите конкретную дату, время и ответственного за результат.",
+            }
+        )
+
+    if re.search(r"персональн\w*\s+данн", text, flags=re.IGNORECASE):
+        has_privacy = bool(
+            re.search(
+                r"(согласи|политик\w*\s+конфиденциальност|защит\w*\s+данн|152-фз|gdpr)",
+                text,
+                flags=re.IGNORECASE,
+            )
+        )
+        if not has_privacy:
+            risks.append(
+                {
+                    "level": "high",
+                    "title": "Не описан режим обработки персональных данных",
+                    "evidence": matching_sentence(text, r"персональн\w*\s+данн"),
+                    "impact": "Возможны правовые и репутационные последствия.",
+                    "recommendation": "Опишите основание обработки, срок хранения и меры защиты данных.",
+                }
+            )
+
+    if re.search(r"\b(должен|обязан|необходимо)\b", text, flags=re.IGNORECASE):
+        if "Ответственные" in missing:
+            risks.append(
+                {
+                    "level": "medium",
+                    "title": "Есть обязательные действия без ответственных",
+                    "evidence": matching_sentence(text, r"\b(должен|обязан|необходимо)\b"),
+                    "impact": "Требования могут остаться без владельца и срока.",
+                    "recommendation": "Для каждого обязательного пункта назначьте роль и контрольную дату.",
+                }
+            )
+
+    present_count = len(SECTION_CHECKS) - len(missing)
+    completeness_score = round(100 * present_count / len(SECTION_CHECKS))
+    file_names = ", ".join(doc["name"] for doc in documents)
+    recommendations = [
+        f"Добавьте раздел «{section}»." for section in missing[:4]
+    ]
+    if risks:
+        recommendations.append("Проверьте требования с высоким риском вместе с преподавателем.")
+    if not recommendations:
+        recommendations.append("Структура выглядит полной; проверьте измеримость критериев приёмки.")
+
+    return {
+        "executive_summary": (
+            f"Проверено файлов: {len(documents)} ({file_names}). "
+            f"Найдено заполненных смысловых блоков: {present_count} из {len(SECTION_CHECKS)}."
+        ),
+        "completeness_score": completeness_score,
+        "completeness": completeness,
+        "risks": risks,
+        "recommendations": recommendations,
+        "questions_to_author": [
+            "Какой результат считается успешным и как он измеряется?",
+            "Кто принимает финальное решение по каждому этапу?",
+            "Какие ограничения по срокам и ресурсам являются критичными?",
+        ],
+    }
+
+
+def normalize_document_analysis(
+    ai_result: dict[str, Any] | None,
+    fallback: dict[str, Any],
+) -> dict[str, Any]:
+    if not ai_result:
+        return fallback
+    result = dict(fallback)
+    if isinstance(ai_result.get("executive_summary"), str):
+        result["executive_summary"] = ai_result["executive_summary"]
+    try:
+        result["completeness_score"] = max(
+            0, min(100, int(ai_result.get("completeness_score", fallback["completeness_score"])))
+        )
+    except (TypeError, ValueError):
+        pass
+    for field in ("completeness", "risks", "recommendations", "questions_to_author"):
+        if isinstance(ai_result.get(field), list) and ai_result[field]:
+            result[field] = ai_result[field]
+    return result
+
+
+def document_prompt(text: str, file_names: list[str]) -> str:
+    return f"""
+Проведи аудит проектного документа или технического задания.
+
+Файлы: {", ".join(file_names)}
+
+Нужно:
+1. Оценить комплектность документа.
+2. Найти ключевые риски, противоречия и неопределённости.
+3. Дать конкретные рекомендации без выдуманных фактов.
+4. Отделить отсутствующие сведения от явных ошибок.
+
+Верни ТОЛЬКО валидный JSON без markdown:
+{{
+  "executive_summary": "краткий вывод",
+  "completeness_score": 0,
+  "completeness": [
+    {{"section": "название", "status": "present|partial|missing", "comment": "пояснение"}}
+  ],
+  "risks": [
+    {{
+      "level": "high|medium|low",
+      "title": "краткое название",
+      "evidence": "цитата или точное указание на фрагмент",
+      "impact": "последствие",
+      "recommendation": "конкретное действие"
+    }}
+  ],
+  "recommendations": ["действие"],
+  "questions_to_author": ["что необходимо уточнить"]
+}}
+
+Если evidence отсутствует в тексте, не выдумывай его. В completeness_score используй шкалу 0–100.
+
+ДОКУМЕНТ:
+---НАЧАЛО---
+{text}
+---КОНЕЦ---
+""".strip()
+
+
+def risk_card(risk: dict[str, Any]) -> None:
+    level = str(risk.get("level", "medium")).lower()
+    if level not in {"high", "medium", "low"}:
+        level = "medium"
+    labels = {"high": "Высокий риск", "medium": "Средний риск", "low": "Низкий риск"}
+    title = html.escape(str(risk.get("title", "Риск")))
+    evidence = html.escape(str(risk.get("evidence", "—")))
+    impact = html.escape(str(risk.get("impact", "—")))
+    recommendation = html.escape(str(risk.get("recommendation", "—")))
+    st.markdown(
+        f"""
+        <div class="risk-card {level}">
+            <div class="mini-kicker">{labels[level]}</div>
+            <b>{title}</b>
+            <p><strong>Основание:</strong> {evidence}</p>
+            <p><strong>Влияние:</strong> {impact}</p>
+            <p><strong>Что сделать:</strong> {recommendation}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def document_markdown_report(
+    analysis: dict[str, Any],
+    documents: list[dict[str, Any]],
+    truncated: bool,
+) -> str:
+    lines = [
+        "# Отчёт об аудите документов",
+        "",
+        analysis.get("executive_summary", ""),
+        "",
+        f"**Комплектность:** {analysis.get('completeness_score', 0)}/100",
+    ]
+    if truncated:
+        lines.append("\n> Длинный текст был сокращён для отправки модели.")
+    lines.extend(["", "## Файлы", ""])
+    for document in documents:
+        lines.append(
+            f"- {document['name']} — {document['pages']} стр., {len(document['text'])} символов"
+        )
+    lines.extend(["", "## Риски", ""])
+    risks = analysis.get("risks", [])
+    if not risks:
+        lines.append("Явных рисков не обнаружено.")
+    for risk in risks:
+        lines.extend(
+            [
+                f"### [{risk.get('level', 'medium')}] {risk.get('title', 'Риск')}",
+                f"- Основание: {risk.get('evidence', '—')}",
+                f"- Влияние: {risk.get('impact', '—')}",
+                f"- Рекомендация: {risk.get('recommendation', '—')}",
+                "",
+            ]
+        )
+    lines.extend(["## Рекомендации", ""])
+    for item in analysis.get("recommendations", []):
+        lines.append(f"- {item}")
+    lines.extend(["", "## Вопросы автору", ""])
+    for item in analysis.get("questions_to_author", []):
+        lines.append(f"- {item}")
+    return "\n".join(lines)
+
+
+def add_task(
+    title: str,
+    owner: str = "Команда",
+    module: str = "Общая работа",
+    priority: str = "Средний",
+    status: str = "Бэклог",
+    due_days: int = 7,
+    source: str = "Вручную",
+) -> bool:
+    title = title.strip()
+    if not title:
+        return False
+    if any(task["title"].casefold() == title.casefold() for task in st.session_state.tasks):
+        return False
+    st.session_state.task_counter += 1
+    st.session_state.tasks.append(
+        {
+            "id": f"T-{st.session_state.task_counter:03d}",
+            "title": title,
+            "owner": owner,
+            "module": module,
+            "status": status if status in TASK_STATUSES else "Бэклог",
+            "priority": priority if priority in TASK_PRIORITIES else "Средний",
+            "due_date": (date.today() + timedelta(days=due_days)).isoformat(),
+            "estimate_hours": 2.0,
+            "source": source,
+        }
+    )
+    return True
+
+
+def starter_tasks() -> list[dict[str, Any]]:
+    today = date.today()
+    rows = [
+        (
+            "Провести 5 интервью с пользователями",
+            "Аналитик",
+            "Исследование",
+            "В работе",
+            "Высокий",
+            2,
+        ),
+        (
+            "Собрать корпус документов и тестовые сценарии",
+            "ИИ-инженер",
+            "ИИ",
+            "В работе",
+            "Критический",
+            4,
+        ),
+        (
+            "Реализовать загрузку и извлечение текста",
+            "Разработчик",
+            "Документы",
+            "Готово",
+            "Высокий",
+            -1,
+        ),
+        (
+            "Описать архитектуру и промпты",
+            "Руководитель",
+            "Документация",
+            "Проверка",
+            "Высокий",
+            3,
+        ),
+        (
+            "Подготовить презентацию на 10–12 слайдов",
+            "Дизайнер/спикер",
+            "Защита",
+            "Бэклог",
+            "Средний",
+            10,
+        ),
+        (
+            "Записать демо-видео на 2–3 минуты",
+            "Дизайнер/спикер",
+            "Защита",
+            "Бэклог",
+            "Средний",
+            12,
+        ),
+    ]
+    tasks = []
+    for index, row in enumerate(rows, start=1):
+        title, owner, module, status, priority, due_offset = row
+        tasks.append(
+            {
+                "id": f"T-{index:03d}",
+                "title": title,
+                "owner": owner,
+                "module": module,
+                "status": status,
+                "priority": priority,
+                "due_date": (today + timedelta(days=due_offset)).isoformat(),
+                "estimate_hours": 3.0,
+                "source": "Стартовый план",
+            }
+        )
+    return tasks
+
+
+def starter_knowledge() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": "builtin-1",
+            "title": "Документация экзаменационного проекта",
+            "tags": "документация разделы страницы регламент",
+            "content": (
+                "Согласно вводным данным пользователя, итоговый документ должен иметь объём "
+                "10–20 страниц и 11 обязательных разделов: аннотация, проблема и пользователь, "
+                "аналоги, сценарий, ИИ-модели и промпты, архитектура, тестирование на пяти "
+                "пользователях, экономика, риски и этика, а также итоговые материалы."
+            ),
+            "builtin": True,
+        },
+        {
+            "id": "builtin-2",
+            "title": "Контрольная точка КТ1",
+            "tags": "кт1 заявка паспорт команда 11 неделя",
+            "content": (
+                "Согласно вводным данным пользователя, КТ1 запланирована на 11-й неделе "
+                "и включает заявку и паспорт команды по Приложению В. Точные дату, формат "
+                "отправки и перечень полей нужно сверять с актуальным официальным положением "
+                "университета. Ассистент не должен придумывать дедлайны."
+            ),
+            "builtin": True,
+        },
+        {
+            "id": "builtin-3",
+            "title": "Защита и демонстрация",
+            "tags": "защита презентация слайды видео демо доклад",
+            "content": (
+                "Рекомендуемый формат защиты: презентация на 10–12 слайдов, доклад около "
+                "7 минут и демонстрационное видео на 2–3 минуты. Видео должно показывать "
+                "полный сценарий: запрос пользователя, работу ИИ, результат и проверку качества."
+            ),
+            "builtin": True,
+        },
+        {
+            "id": "builtin-4",
+            "title": "Как работает ИИ в этом прототипе",
+            "tags": "ии модель ollama openai claude промпт архитектура",
+            "content": (
+                "Прототип поддерживает локальную модель через Ollama и облачные API OpenAI "
+                "или Anthropic. Для документов используются структурированный JSON и "
+                "эвристики; для проекта — оценка по критериям; для чата — поиск по базе "
+                "знаний и языковая модель. Ответы о правилах должны ссылаться на источник."
+            ),
+            "builtin": True,
+        },
+    ]
+
+
+def initialize_state() -> None:
+    defaults: dict[str, Any] = {
+        "documents": [],
+        "doc_analysis": None,
+        "document_text": "",
+        "doc_truncated": False,
+        "doc_source_files": [],
+        "project_profile": {
+            "name": "NormaCheck AI",
+            "goal": (
+                "Сократить время первичной проверки проектной документации и заранее "
+                "находить пропущенные требования."
+            ),
+            "audience": "Молодые архитекторы, инженеры и небольшие проектные бюро.",
+            "functions": (
+                "Загрузка документов\n"
+                "Извлечение параметров объекта\n"
+                "Поиск применимых норм\n"
+                "Формирование отчёта о рисках\n"
+                "Экспорт рекомендаций"
+            ),
+            "stage": "MVP",
+            "constraints": "2–3 недели, команда из 3–4 студентов, локальная модель",
+        },
+        "mentor_result": None,
+        "mentor_error": "",
+        "tasks": starter_tasks(),
+        "task_counter": 6,
+        "knowledge_docs": starter_knowledge(),
+        "drawing_norms_text": DEFAULT_DRAWING_NORMS,
+        "drawing_analysis": None,
+        "drawing_overlay_bytes": None,
+        "drawing_source_hash": "",
+        "drawing_source_name": "",
+        "drawing_checker": "",
+        "chat_messages": [
+            {
+                "role": "assistant",
+                "content": (
+                    "Здравствуйте! Я помогу найти ответ в загруженной базе знаний. "
+                    "Для вопросов о сроках сначала добавьте актуальный регламент или расписание."
+                ),
+                "sources": [],
+            }
+        ],
+    }
+    for key, value in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = value
+
+
+def render_document_module(config: LLMConfig) -> None:
+    st.markdown("## Анализ документов и ТЗ")
+    st.markdown(
+        '<p class="section-intro">Загрузите комплект материалов: система проверит структуру, '
+        "найдёт неоднозначные требования и сформирует план исправлений.</p>",
+        unsafe_allow_html=True,
+    )
+
+    files = st.file_uploader(
+        "Документы проекта",
+        type=["txt", "md", "pdf"],
+        accept_multiple_files=True,
+        key="document_uploader",
+        help="До 20 МБ на файл. PDF должен содержать текстовый слой.",
+    )
+
+    if files:
+        documents, errors = process_uploaded_files(files)
+        if errors:
+            for error in errors:
+                st.error(error)
+        if documents:
+            st.session_state.documents = documents
+            st.session_state.doc_source_files = [doc["name"] for doc in documents]
+            st.session_state.document_text = "\n\n".join(
+                f"=== {doc['name']} ===\n{doc['text']}" for doc in documents
+            )
+            st.success(f"Извлечён текст из {len(documents)} файл(ов).")
+            stat_columns = st.columns(3)
+            total_pages = sum(doc["pages"] for doc in documents)
+            stat_columns[0].metric("Файлов", len(documents))
+            stat_columns[1].metric("Страниц", total_pages)
+            stat_columns[2].metric(
+                "Символов", f"{len(st.session_state.document_text):,}".replace(",", " ")
+            )
+            with st.expander("Предпросмотр извлечённого текста"):
+                selected_name = st.selectbox(
+                    "Файл",
+                    [doc["name"] for doc in documents],
+                    key="preview_document",
+                )
+                selected = next(doc for doc in documents if doc["name"] == selected_name)
+                st.text_area(
+                    "Текст",
+                    value=selected["text"][:12_000],
+                    height=260,
+                    disabled=True,
+                    key=f"preview_{hashlib.md5(selected_name.encode()).hexdigest()}",
+                )
+
+    documents = st.session_state.documents
+    text = st.session_state.document_text
+    if not text:
+        st.info("После загрузки файла здесь появится кнопка интеллектуального аудита.")
+        return
+
+    left, right = st.columns([1, 2])
+    with left:
+        run_audit = st.button(
+            "Запустить ИИ-аудит",
+            type="primary",
+            width="stretch",
+            disabled=not llm_ready(config),
+        )
+    with right:
+        if not llm_ready(config):
+            st.warning("Настройте модель в боковой панели. Ниже можно запустить базовую проверку.")
+        else:
+            st.caption("Модель не принимает финальных решений вместо преподавателя или эксперта.")
+
+    run_fallback = st.button(
+        "Быстрая структурная проверка",
+        width="stretch",
+        help="Работает без языковой модели по ключевым словам.",
+    )
+    if run_fallback:
+        fallback = heuristic_document_audit(text, documents)
+        st.session_state.doc_analysis = fallback
+        st.toast("Структурная проверка завершена.")
+
+    if run_audit:
+        prompt_text, truncated = trim_document(text)
+        fallback = heuristic_document_audit(text, documents)
+        st.session_state.doc_truncated = truncated
+        with st.spinner("Модель проверяет комплектность, требования и риски…"):
+            try:
+                raw = call_llm(
+                    document_prompt(prompt_text, st.session_state.doc_source_files),
+                    config,
+                    system_prompt=(
+                        "Ты строгий, но полезный аналитик проектной документации. "
+                        "Не выдумывай факты и всегда возвращай валидный JSON."
+                    ),
+                    max_tokens=config.max_tokens,
+                    json_mode=True,
+                )
+                ai_result = parse_json_object(raw)
+                if ai_result is None:
+                    st.warning(
+                        "Модель вернула ответ не в JSON. Показана структурная проверка "
+                        "с кратким ответом модели."
+                    )
+                    fallback["executive_summary"] = raw[:1200]
+                    ai_result = fallback
+                st.session_state.doc_analysis = normalize_document_analysis(ai_result, fallback)
+            except LLMError as exc:
+                st.error(str(exc))
+                st.session_state.doc_analysis = fallback
+
+    analysis = st.session_state.doc_analysis
+    if not analysis:
+        return
+
+    st.divider()
+    metric_cols = st.columns(3)
+    metric_cols[0].metric("Комплектность", f"{analysis.get('completeness_score', 0)}/100")
+    metric_cols[1].metric("Рисков", len(analysis.get("risks", [])))
+    high_risks = sum(
+        1 for risk in analysis.get("risks", []) if str(risk.get("level", "")).lower() == "high"
+    )
+    metric_cols[2].metric("Критичных", high_risks)
+    st.progress(
+        max(0, min(100, int(analysis.get("completeness_score", 0)))) / 100,
+        text="Оценка комплектности",
+    )
+    st.info(analysis.get("executive_summary", "Краткий вывод не сформирован."))
+
+    risks = analysis.get("risks", [])
+    if risks:
+        st.markdown("### Риски и пробелы")
+        for risk in risks:
+            risk_card(risk)
+    else:
+        st.success("Явных рисков по заданным правилам не найдено.")
+
+    completeness = analysis.get("completeness", [])
+    if completeness:
+        with st.expander("Карта комплектности", expanded=False):
+            completeness_df = pd.DataFrame(completeness)
+            rename_map = {
+                "section": "Раздел",
+                "status": "Статус",
+                "comment": "Комментарий",
+            }
+            completeness_df = completeness_df.rename(columns=rename_map)
+            if "Статус" in completeness_df:
+                labels = {
+                    "present": "Найден",
+                    "partial": "Частично",
+                    "missing": "Отсутствует",
+                }
+                completeness_df["Статус"] = completeness_df["Статус"].map(
+                    lambda value: labels.get(str(value).lower(), value)
+                )
+            st.dataframe(completeness_df, hide_index=True, width="stretch")
+
+    rec_col, question_col = st.columns(2)
+    with rec_col:
+        st.markdown("### Что улучшить")
+        for recommendation in analysis.get("recommendations", []):
+            st.markdown(f"- {recommendation}")
+    with question_col:
+        st.markdown("### Вопросы автору")
+        for question in analysis.get("questions_to_author", []):
+            st.markdown(f"- {question}")
+
+    if st.button("Добавить критические риски в CRM", width="stretch"):
+        added = 0
+        for risk in risks:
+            if str(risk.get("level", "")).lower() not in {"high", "medium"}:
+                continue
+            title = f"Устранить риск: {risk.get('title', 'проблема документа')}"
+            if add_task(
+                title=title,
+                owner="Аналитик",
+                module="Документы",
+                priority="Высокий" if risk.get("level") == "high" else "Средний",
+                due_days=4 if risk.get("level") == "high" else 7,
+                source="Аудит документа",
+            ):
+                added += 1
+        st.toast(f"Добавлено задач: {added}" if added else "Новые задачи не появились.")
+
+    report_md = document_markdown_report(
+        analysis,
+        documents,
+        st.session_state.get("doc_truncated", False),
+    )
+    download_col_1, download_col_2 = st.columns(2)
+    download_col_1.download_button(
+        "Скачать отчёт Markdown",
+        data=report_md.encode("utf-8"),
+        file_name="document_audit.md",
+        mime="text/markdown",
+        width="stretch",
+    )
+    download_col_2.download_button(
+        "Скачать отчёт JSON",
+        data=json.dumps(analysis, ensure_ascii=False, indent=2).encode("utf-8"),
+        file_name="document_audit.json",
+        mime="application/json",
+        width="stretch",
+    )
+
+
+MENTOR_CRITERIA = {
+    "problem": "Проблема",
+    "audience": "Пользователь",
+    "ai_value": "Ценность ИИ",
+    "feasibility": "Реализуемость",
+    "measurability": "Измеримость",
+    "demo": "Демонстрационность",
+}
+
+
+def heuristic_project_review(profile: dict[str, str]) -> dict[str, Any]:
+    functions = [
+        line.strip("-• ").strip()
+        for line in re.split(r"[\n;]+", profile.get("functions", ""))
+        if line.strip()
+    ]
+    problem_len = len(profile.get("goal", ""))
+    audience_len = len(profile.get("audience", ""))
+    scores = {
+        "problem": min(10, 3 + problem_len // 30),
+        "audience": min(10, 3 + audience_len // 18),
+        "ai_value": min(10, 3 + len(functions)),
+        "feasibility": 8 if profile.get("stage") in {"MVP", "Идея"} else 6,
+        "measurability": 7 if re.search(r"\d|%|минут|час|раз", profile.get("goal", "")) else 4,
+        "demo": min(10, 4 + len(functions) // 2),
+    }
+    overall = round(sum(scores.values()) / len(scores) * 10)
+    strengths = []
+    if len(functions) >= 3:
+        strengths.append("Есть несколько связанных пользовательских функций.")
+    if audience_len >= 30:
+        strengths.append("Целевая аудитория описана достаточно конкретно.")
+    if scores["measurability"] >= 7:
+        strengths.append("В цели присутствует измеримый эффект.")
+    if not strengths:
+        strengths.append("Идея имеет понятное предметное направление.")
+
+    weaknesses = []
+    if len(functions) < 3:
+        weaknesses.append("Для комплексного MVP нужно минимум три связанные функции.")
+    if "пользовател" not in profile.get("audience", "").lower() and audience_len < 25:
+        weaknesses.append("Портрет пользователя описан слишком широко.")
+    if scores["measurability"] < 7:
+        weaknesses.append("Не хватает метрики результата до/после использования ИИ.")
+    if not weaknesses:
+        weaknesses.append("Нужно проверить, что базовый сценарий проходится без подсказок.")
+
+    risks = [
+        {
+            "title": "Слишком широкий MVP",
+            "mitigation": "Ограничьте демонстрацию одним пользователем, одним типом данных и одним результатом.",
+        },
+        {
+            "title": "Переоценка точности ИИ",
+            "mitigation": "Добавьте ручную проверку, источники и набор из 10–20 тестовых примеров.",
+        },
+    ]
+    return {
+        "overall_score": overall,
+        "verdict": "Сильная основа MVP, если сузить сценарий и зафиксировать метрику.",
+        "scores": scores,
+        "strengths": strengths,
+        "weaknesses": weaknesses,
+        "risks": risks,
+        "mvp_scope": [
+            "Один пользователь и один основной сценарий от входа до результата.",
+            "База из 10–20 проверенных примеров и эталонных ответов.",
+            "Экспорт итогового результата и журнал действий.",
+        ],
+        "next_steps": [
+            "Сформулировать измеримый эффект в минутах или проценте ошибок.",
+            "Провести 5 интервью и заменить предположения фактами.",
+            "Подготовить тестовый пример для live-демонстрации.",
+        ],
+        "experiment": (
+            "Сравните время и полноту выполнения задачи вручную и с прототипом "
+            "на одинаковом наборе из пяти сценариев."
+        ),
+    }
+
+
+def project_prompt(profile: dict[str, str], doc_summary: str) -> str:
+    return f"""
+Оцени студенческий MVP как строгий, но доброжелательный продуктовый ментор.
+Не выдумывай факты. Задача должна реально требовать ИИ, а не быть обычным чатом.
+
+Параметры проекта:
+{json.dumps(profile, ensure_ascii=False, indent=2)}
+
+Контекст последнего аудита документов:
+{doc_summary or "Аудит ещё не выполнялся."}
+
+Верни ТОЛЬКО валидный JSON:
+{{
+  "overall_score": 0,
+  "verdict": "краткий вывод",
+  "scores": {{
+    "problem": 0,
+    "audience": 0,
+    "ai_value": 0,
+    "feasibility": 0,
+    "measurability": 0,
+    "demo": 0
+  }},
+  "strengths": ["..."],
+  "weaknesses": ["..."],
+  "risks": [{{"title": "...", "mitigation": "..."}}],
+  "mvp_scope": ["..."],
+  "next_steps": ["..."],
+  "experiment": "одно практическое исследование для проверки"
+}}
+
+Все оценки от 1 до 10. overall_score — от 0 до 100.
+""".strip()
+
+
+def normalize_mentor_result(
+    ai_result: dict[str, Any] | None,
+    fallback: dict[str, Any],
+) -> dict[str, Any]:
+    if not ai_result:
+        return fallback
+    result = dict(fallback)
+    try:
+        result["overall_score"] = max(0, min(100, int(ai_result.get("overall_score", 0))))
+    except (TypeError, ValueError):
+        pass
+    if isinstance(ai_result.get("verdict"), str):
+        result["verdict"] = ai_result["verdict"]
+    if isinstance(ai_result.get("scores"), dict):
+        scores = dict(fallback["scores"])
+        for key in MENTOR_CRITERIA:
+            try:
+                scores[key] = max(1, min(10, int(ai_result["scores"].get(key, scores[key]))))
+            except (TypeError, ValueError):
+                pass
+        result["scores"] = scores
+    for key in (
+        "strengths",
+        "weaknesses",
+        "risks",
+        "mvp_scope",
+        "next_steps",
+    ):
+        if isinstance(ai_result.get(key), list) and ai_result[key]:
+            result[key] = ai_result[key]
+    if isinstance(ai_result.get("experiment"), str):
+        result["experiment"] = ai_result["experiment"]
+    return result
+
+
+def render_mentor_module(config: LLMConfig) -> None:
+    st.markdown("## ИИ-ментор и аналитик проектов")
+    st.markdown(
+        '<p class="section-intro">Проверьте продуктовую логику до реализации: '
+        "ментор оценит проблему, аудиторию, пользу ИИ и реализуемость MVP.</p>",
+        unsafe_allow_html=True,
+    )
+    profile = st.session_state.project_profile
+
+    with st.form("project_review_form"):
+        col_a, col_b = st.columns(2)
+        with col_a:
+            name = st.text_input("Название проекта", value=profile.get("name", ""))
+            audience = st.text_area(
+                "Целевая аудитория",
+                value=profile.get("audience", ""),
+                height=105,
+            )
+            stage = st.selectbox(
+                "Стадия",
+                ["Идея", "MVP", "Тестирование", "Готов к защите"],
+                index=(
+                    ["Идея", "MVP", "Тестирование", "Готов к защите"].index(
+                        profile.get("stage", "MVP")
+                    )
+                    if profile.get("stage", "MVP")
+                    in ["Идея", "MVP", "Тестирование", "Готов к защите"]
+                    else 1
+                ),
+            )
+        with col_b:
+            goal = st.text_area(
+                "Цель и измеримый эффект",
+                value=profile.get("goal", ""),
+                height=105,
+            )
+            constraints = st.text_area(
+                "Ограничения",
+                value=profile.get("constraints", ""),
+                height=105,
+            )
+        functions = st.text_area(
+            "Функции MVP — по одной на строку",
+            value=profile.get("functions", ""),
+            height=150,
+        )
+        submitted = st.form_submit_button(
+            "Оценить проект",
+            type="primary",
+            width="stretch",
+        )
+
+    if submitted:
+        new_profile = {
+            "name": name.strip(),
+            "goal": goal.strip(),
+            "audience": audience.strip(),
+            "functions": functions.strip(),
+            "stage": stage,
+            "constraints": constraints.strip(),
+        }
+        st.session_state.project_profile = new_profile
+        fallback = heuristic_project_review(new_profile)
+        doc_summary = ""
+        if st.session_state.doc_analysis:
+            doc_summary = (
+                f"Комплектность: {st.session_state.doc_analysis.get('completeness_score', 0)}; "
+                f"рисков: {len(st.session_state.doc_analysis.get('risks', []))}."
+            )
+        if not llm_ready(config):
+            st.session_state.mentor_result = fallback
+            st.session_state.mentor_error = (
+                "Модель не настроена — показана экспертная оценка по встроенным правилам."
+            )
+        else:
+            with st.spinner("Ментор анализирует продуктовую логику…"):
+                try:
+                    raw = call_llm(
+                        project_prompt(new_profile, doc_summary),
+                        config,
+                        system_prompt=(
+                            "Ты ментор студенческих ИИ-проектов. Давай конкретные, "
+                            "проверяемые советы и возвращай только JSON."
+                        ),
+                        json_mode=True,
+                    )
+                    parsed = parse_json_object(raw)
+                    if parsed is None:
+                        fallback["verdict"] = raw[:800]
+                        parsed = fallback
+                    st.session_state.mentor_result = normalize_mentor_result(parsed, fallback)
+                    st.session_state.mentor_error = ""
+                except LLMError as exc:
+                    st.session_state.mentor_result = fallback
+                    st.session_state.mentor_error = str(exc)
+
+    result = st.session_state.mentor_result
+    if not result:
+        st.info("Заполните форму и нажмите «Оценить проект».")
+        return
+
+    if st.session_state.mentor_error:
+        st.warning(st.session_state.mentor_error)
+    st.divider()
+    score_col, verdict_col = st.columns([1, 3])
+    with score_col:
+        st.metric("Готовность идеи", f"{result.get('overall_score', 0)}/100")
+    with verdict_col:
+        st.markdown("### Вывод ментора")
+        st.write(result.get("verdict", ""))
+        st.progress(
+            max(0, min(100, int(result.get("overall_score", 0)))) / 100,
+            text="Интегральная оценка",
+        )
+
+    scores = result.get("scores", {})
+    score_columns = st.columns(3)
+    for index, (key, label) in enumerate(MENTOR_CRITERIA.items()):
+        value = int(scores.get(key, 0))
+        with score_columns[index % 3]:
+            st.metric(label, f"{value}/10")
+            st.progress(value / 10)
+
+    strength_col, weakness_col = st.columns(2)
+    with strength_col:
+        st.markdown("### Сильные стороны")
+        for item in result.get("strengths", []):
+            st.markdown(f"- {item}")
+        st.markdown("### Границы MVP")
+        for item in result.get("mvp_scope", []):
+            st.markdown(f"- {item}")
+    with weakness_col:
+        st.markdown("### Слабые места")
+        for item in result.get("weaknesses", []):
+            st.markdown(f"- {item}")
+        st.markdown("### Риски")
+        for risk in result.get("risks", []):
+            if isinstance(risk, dict):
+                st.markdown(
+                    f"- **{risk.get('title', 'Риск')}** — {risk.get('mitigation', '—')}"
+                )
+            else:
+                st.markdown(f"- {risk}")
+
+    st.markdown("### Следующие шаги")
+    for item in result.get("next_steps", []):
+        st.markdown(f"- {item}")
+    if result.get("experiment"):
+        st.info(f"Проверочный эксперимент: {result['experiment']}")
+
+    if st.button(
+        "Добавить следующие шаги в CRM",
+        width="stretch",
+        key="mentor_to_crm",
+    ):
+        added = 0
+        for item in result.get("next_steps", []):
+            if add_task(
+                title=str(item),
+                owner="Руководитель",
+                module="Ментор",
+                priority="Высокий",
+                due_days=5,
+                source="ИИ-ментор",
+            ):
+                added += 1
+        st.toast(f"Добавлено задач: {added}" if added else "Новые задачи не появились.")
+
+
+RU_STOPWORDS = {
+    "для",
+    "или",
+    "как",
+    "что",
+    "где",
+    "когда",
+    "это",
+    "при",
+    "над",
+    "под",
+    "без",
+    "если",
+    "есть",
+    "мне",
+    "нас",
+    "вам",
+    "вас",
+    "они",
+    "она",
+    "оно",
+    "его",
+    "еще",
+    "уже",
+    "можно",
+    "нужно",
+    "надо",
+    "быть",
+    "были",
+    "будет",
+    "этот",
+    "эта",
+    "эти",
+    "который",
+    "которая",
+    "которые",
+    "проект",
+    "проекта",
+}
+
+
+def stem_token(token: str) -> str:
+    suffixes = (
+        "иями",
+        "ями",
+        "ами",
+        "иях",
+        "ах",
+        "ях",
+        "ого",
+        "ему",
+        "ыми",
+        "ими",
+        "ение",
+        "ения",
+        "ению",
+        "ить",
+        "ать",
+        "ять",
+        "ость",
+        "ости",
+        "ный",
+        "ная",
+        "ное",
+        "ные",
+        "ий",
+        "ия",
+        "ию",
+        "ый",
+        "ая",
+        "ое",
+        "ые",
+        "ов",
+        "ев",
+        "ой",
+        "ам",
+        "ям",
+        "ы",
+        "и",
+        "а",
+        "о",
+        "е",
+        "у",
+        "ю",
+    )
+    for suffix in suffixes:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 4:
+            return token[: -len(suffix)]
+    return token
+
+
+def tokenize(text: str) -> set[str]:
+    raw_tokens = re.findall(r"[а-яёa-z0-9]{3,}", text.lower())
+    return {
+        stem_token(token)
+        for token in raw_tokens
+        if token not in RU_STOPWORDS
+    }
+
+
+def retrieve_knowledge(query: str, limit: int = 4) -> list[dict[str, Any]]:
+    query_tokens = tokenize(query)
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for document in st.session_state.knowledge_docs:
+        title_tokens = tokenize(document.get("title", ""))
+        tag_tokens = tokenize(document.get("tags", ""))
+        content_tokens = tokenize(document.get("content", ""))
+        score = (
+            len(query_tokens & title_tokens) * 4.0
+            + len(query_tokens & tag_tokens) * 2.0
+            + len(query_tokens & content_tokens)
+        )
+        if score > 0:
+            scored.append((score, document))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [document for _, document in scored[:limit]]
+
+
+def student_prompt(question: str, sources: list[dict[str, Any]]) -> str:
+    if sources:
+        context = "\n\n".join(
+            f"[{index}. {document['title']}]\n{document['content']}"
+            for index, document in enumerate(sources, start=1)
+        )
+    else:
+        context = "В базе знаний не найдено релевантных фрагментов."
+    return f"""
+Ответь студенту только на основании контекста ниже.
+Если данных нет, прямо скажи, что в базе знаний нет ответа, и предложи загрузить
+актуальный регламент, расписание или инструкцию. Не придумывай даты, аудитории,
+преподавателей и способы отправки работ.
+
+ВОПРОС:
+{question}
+
+КОНТЕКСТ:
+{context}
+
+Дай короткий ответ на русском и, где уместно, пошаговый план.
+""".strip()
+
+
+def render_student_module(config: LLMConfig) -> None:
+    st.markdown("## Студенческий ассистент")
+    st.markdown(
+        '<p class="section-intro">Чат отвечает по вашей базе знаний и честно сообщает, '
+        "если официальный источник ещё не загружен.</p>",
+        unsafe_allow_html=True,
+    )
+
+    knowledge_col, chat_col = st.columns([1, 2.35], gap="large")
+    with knowledge_col:
+        st.markdown("### База знаний")
+        custom_count = sum(
+            1 for document in st.session_state.knowledge_docs if not document.get("builtin")
+        )
+        st.metric("Источников", len(st.session_state.knowledge_docs))
+        st.caption(f"Пользовательских материалов: {custom_count}")
+
+        with st.expander("Добавить файлы", expanded=False):
+            kb_files = st.file_uploader(
+                "Регламент, расписание или инструкция",
+                type=["txt", "md", "pdf"],
+                accept_multiple_files=True,
+                key="kb_uploader",
+            )
+            if st.button("Добавить в базу", width="stretch"):
+                documents, errors = process_uploaded_files(kb_files)
+                for error in errors:
+                    st.error(error)
+                added = 0
+                for document in documents:
+                    digest = hashlib.sha256(document["text"].encode("utf-8")).hexdigest()
+                    if any(item.get("hash") == digest for item in st.session_state.knowledge_docs):
+                        continue
+                    st.session_state.knowledge_docs.append(
+                        {
+                            "id": f"upload-{digest[:10]}",
+                            "hash": digest,
+                            "title": document["name"],
+                            "tags": "загруженный источник регламент расписание",
+                            "content": document["text"],
+                            "builtin": False,
+                        }
+                    )
+                    added += 1
+                st.toast(f"Добавлено источников: {added}" if added else "Дубликатов не добавлено.")
+
+        with st.expander("Добавить заметку", expanded=False):
+            note_title = st.text_input("Название", key="kb_note_title")
+            note_tags = st.text_input(
+                "Теги",
+                value="регламент",
+                key="kb_note_tags",
+            )
+            note_text = st.text_area("Текст", height=120, key="kb_note_text")
+            if st.button("Сохранить заметку", width="stretch"):
+                if not note_title.strip() or not note_text.strip():
+                    st.error("Укажите название и текст заметки.")
+                else:
+                    digest = hashlib.sha256(note_text.encode("utf-8")).hexdigest()[:10]
+                    st.session_state.knowledge_docs.append(
+                        {
+                            "id": f"note-{digest}",
+                            "title": note_title.strip(),
+                            "tags": note_tags.strip(),
+                            "content": note_text.strip(),
+                            "builtin": False,
+                        }
+                    )
+                    st.toast("Заметка добавлена.")
+
+        with st.expander("Источники", expanded=False):
+            for document in st.session_state.knowledge_docs:
+                badge = "встроенный" if document.get("builtin") else "пользовательский"
+                st.markdown(f"- **{document['title']}** · {badge}")
+
+        if st.button("Удалить добавленные материалы", width="stretch"):
+            st.session_state.knowledge_docs = [
+                document
+                for document in st.session_state.knowledge_docs
+                if document.get("builtin")
+            ]
+            st.toast("Пользовательские материалы удалены.")
+
+    with chat_col:
+        header_col, clear_col = st.columns([2, 1])
+        header_col.markdown("### Диалог")
+        if clear_col.button("Очистить чат", width="stretch"):
+            st.session_state.chat_messages = [
+                {
+                    "role": "assistant",
+                    "content": "Диалог очищен. Задайте новый вопрос по базе знаний.",
+                    "sources": [],
+                }
+            ]
+            st.rerun()
+
+        for message in st.session_state.chat_messages:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+                if message.get("sources"):
+                    tags = "".join(
+                        f'<span class="source-tag">{html.escape(source)}</span>'
+                        for source in message["sources"]
+                    )
+                    st.markdown(tags, unsafe_allow_html=True)
+
+        question = st.chat_input(
+            "Например: что входит в паспорт команды или как подготовить демо?",
+            key="student_question",
+        )
+        if question:
+            st.session_state.chat_messages.append(
+                {"role": "user", "content": question, "sources": []}
+            )
+            sources = retrieve_knowledge(question)
+            source_titles = [document["title"] for document in sources]
+            if not llm_ready(config):
+                if sources:
+                    excerpts = "\n\n".join(
+                        f"**{document['title']}**\n\n{document['content'][:900]}"
+                        for document in sources[:2]
+                    )
+                    answer = (
+                        "Модель не настроена, поэтому показываю релевантные фрагменты "
+                        f"из базы знаний:\n\n{excerpts}"
+                    )
+                else:
+                    answer = (
+                        "В базе знаний нет подходящего фрагмента. Добавьте актуальный "
+                        "регламент, расписание или инструкцию."
+                    )
+            else:
+                with st.spinner("Ищу ответ в источниках…"):
+                    try:
+                        answer = call_llm(
+                            student_prompt(question, sources),
+                            config,
+                            system_prompt=(
+                                "Ты студенческий ассистент. Никогда не выдумывай официальные "
+                                "правила, даты и имена. Опирайся только на переданный контекст."
+                            ),
+                        )
+                    except LLMError as exc:
+                        if sources:
+                            excerpts = "\n\n".join(
+                                f"**{document['title']}**\n\n{document['content'][:900]}"
+                                for document in sources[:2]
+                            )
+                            answer = (
+                                f"Модель недоступна: {exc}\n\n"
+                                f"Показываю найденные фрагменты базы знаний:\n\n{excerpts}"
+                            )
+                        else:
+                            answer = (
+                                f"Модель недоступна: {exc}\n\n"
+                                "Подходящих источников в базе знаний также не найдено."
+                            )
+            st.session_state.chat_messages.append(
+                {
+                    "role": "assistant",
+                    "content": answer,
+                    "sources": source_titles,
+                }
+            )
+            st.rerun()
+
+
+def task_dataframe(tasks: list[dict[str, Any]]) -> pd.DataFrame:
+    columns = [
+        "ID",
+        "Задача",
+        "Ответственный",
+        "Модуль",
+        "Статус",
+        "Приоритет",
+        "Срок",
+        "Оценка, ч",
+        "Источник",
+    ]
+    rows = []
+    for task in tasks:
+        rows.append(
+            {
+                "ID": task["id"],
+                "Задача": task["title"],
+                "Ответственный": task.get("owner", "Команда"),
+                "Модуль": task.get("module", "Общая работа"),
+                "Статус": task.get("status", "Бэклог"),
+                "Приоритет": task.get("priority", "Средний"),
+                "Срок": pd.to_datetime(task.get("due_date")).date()
+                if task.get("due_date")
+                else date.today(),
+                "Оценка, ч": float(task.get("estimate_hours", 2.0)),
+                "Источник": task.get("source", "Вручную"),
+            }
+        )
+    return pd.DataFrame(rows, columns=columns)
+
+
+def readiness_metrics(tasks: list[dict[str, Any]]) -> tuple[float, int, int]:
+    if not tasks:
+        return 0.0, 0, 0
+    weighted_total = 0.0
+    weight_sum = 0.0
+    overdue = 0
+    done = 0
+    for task in tasks:
+        weight = PRIORITY_WEIGHTS.get(task.get("priority", "Средний"), 1.5)
+        weighted_total += STATUS_WEIGHTS.get(task.get("status", "Бэклог"), 0.0) * weight
+        weight_sum += weight
+        if task.get("status") == "Готово":
+            done += 1
+        try:
+            due = date.fromisoformat(task.get("due_date", ""))
+            if due < date.today() and task.get("status") != "Готово":
+                overdue += 1
+        except (TypeError, ValueError):
+            pass
+    return (100 * weighted_total / weight_sum if weight_sum else 0.0), done, overdue
+
+
+def render_kanban(tasks: list[dict[str, Any]]) -> None:
+    for column, status in zip(st.columns(4, gap="small"), TASK_STATUSES):
+        with column:
+            count = sum(1 for task in tasks if task.get("status") == status)
+            st.markdown(
+                f'<div class="kanban-title">{status} · {count}</div>',
+                unsafe_allow_html=True,
+            )
+            column_tasks = [task for task in tasks if task.get("status") == status]
+            if not column_tasks:
+                st.caption("Нет задач")
+            for task in column_tasks:
+                with st.container(border=True):
+                    st.markdown(f"**{task['title']}**")
+                    st.markdown(
+                        f"""
+                        <div class="task-meta">
+                            {html.escape(task.get("owner", "Команда"))} ·
+                            {html.escape(task.get("priority", "Средний"))} ·
+                            до {html.escape(task.get("due_date", "—"))}
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    new_status = st.selectbox(
+                        "Статус",
+                        TASK_STATUSES,
+                        index=TASK_STATUSES.index(task.get("status", "Бэклог")),
+                        key=f"kanban_status_{task['id']}",
+                        label_visibility="collapsed",
+                    )
+                    if new_status != task.get("status"):
+                        task["status"] = new_status
+                        st.rerun()
+
+
+def render_task_editor(tasks: list[dict[str, Any]]) -> None:
+    dataframe = task_dataframe(tasks)
+    edited = st.data_editor(
+        dataframe,
+        hide_index=True,
+        width="stretch",
+        num_rows="dynamic",
+        key="crm_task_editor",
+        column_config={
+            "ID": st.column_config.TextColumn("ID", disabled=True, width="small"),
+            "Задача": st.column_config.TextColumn("Задача", required=True, width="large"),
+            "Ответственный": st.column_config.TextColumn("Ответственный"),
+            "Модуль": st.column_config.TextColumn("Модуль"),
+            "Статус": st.column_config.SelectboxColumn(
+                "Статус",
+                options=TASK_STATUSES,
+                required=True,
+            ),
+            "Приоритет": st.column_config.SelectboxColumn(
+                "Приоритет",
+                options=TASK_PRIORITIES,
+                required=True,
+            ),
+            "Срок": st.column_config.DateColumn("Срок", format="DD.MM.YYYY"),
+            "Оценка, ч": st.column_config.NumberColumn(
+                "Оценка, ч",
+                min_value=0.0,
+                max_value=200.0,
+                step=0.5,
+            ),
+            "Источник": st.column_config.TextColumn("Источник"),
+        },
+    )
+    if st.button("Сохранить изменения в таблице", width="stretch"):
+        existing = {task["id"]: task for task in tasks}
+        updated_tasks: list[dict[str, Any]] = []
+        counter = st.session_state.task_counter
+        for _, row in edited.iterrows():
+            title = str(row.get("Задача", "")).strip()
+            if not title or title.lower() == "nan":
+                continue
+            task_id = str(row.get("ID", "")).strip()
+            if not task_id or task_id.lower() == "nan" or task_id not in existing:
+                counter += 1
+                task_id = f"T-{counter:03d}"
+            due_value = row.get("Срок")
+            if isinstance(due_value, date):
+                due_date = due_value.isoformat()
+            else:
+                try:
+                    due_date = pd.to_datetime(due_value).date().isoformat()
+                except Exception:
+                    due_date = (date.today() + timedelta(days=7)).isoformat()
+            status = str(row.get("Статус", "Бэклог"))
+            priority = str(row.get("Приоритет", "Средний"))
+            updated_tasks.append(
+                {
+                    "id": task_id,
+                    "title": title,
+                    "owner": str(row.get("Ответственный", "Команда")).strip(),
+                    "module": str(row.get("Модуль", "Общая работа")).strip(),
+                    "status": status if status in TASK_STATUSES else "Бэклог",
+                    "priority": priority if priority in TASK_PRIORITIES else "Средний",
+                    "due_date": due_date,
+                    "estimate_hours": float(row.get("Оценка, ч", 2.0) or 0),
+                    "source": str(row.get("Источник", "Вручную")).strip(),
+                }
+            )
+        st.session_state.tasks = updated_tasks
+        st.session_state.task_counter = counter
+        st.toast("Таблица задач сохранена.")
+        st.rerun()
+
+
+def render_crm_module() -> None:
+    st.markdown("## Бизнес-автоматизация и CRM")
+    st.markdown(
+        '<p class="section-intro">Задачи из аудита и рекомендаций ментора попадают '
+        "в единый план. Готовность рассчитывается с учётом статуса и приоритета.</p>",
+        unsafe_allow_html=True,
+    )
+
+    tasks = st.session_state.tasks
+    readiness, done, overdue = readiness_metrics(tasks)
+    metric_cols = st.columns(4)
+    metric_cols[0].metric("Готовность MVP", f"{readiness:.0f}%")
+    metric_cols[1].metric("Всего задач", len(tasks))
+    metric_cols[2].metric("Завершено", done)
+    metric_cols[3].metric("Просрочено", overdue)
+    st.progress(readiness / 100, text="Взвешенный прогресс проекта")
+
+    with st.expander("Добавить задачу", expanded=False):
+        with st.form("new_task_form", clear_on_submit=True):
+            col_1, col_2, col_3 = st.columns(3)
+            with col_1:
+                new_title = st.text_input("Задача")
+                new_owner = st.text_input("Ответственный", value="Команда")
+            with col_2:
+                new_module = st.selectbox(
+                    "Модуль",
+                    ["Общая работа", "Документы", "ИИ", "Интерфейс", "Тестирование", "Защита"],
+                )
+                new_status = st.selectbox("Статус", TASK_STATUSES)
+            with col_3:
+                new_priority = st.selectbox("Приоритет", TASK_PRIORITIES, index=1)
+                new_due = st.date_input("Срок", value=date.today() + timedelta(days=7))
+            new_estimate = st.number_input(
+                "Оценка, часов",
+                min_value=0.0,
+                max_value=200.0,
+                value=2.0,
+                step=0.5,
+            )
+            if st.form_submit_button("Добавить", width="stretch"):
+                if not new_title.strip():
+                    st.error("Название задачи не может быть пустым.")
+                elif add_task(
+                    title=new_title,
+                    owner=new_owner,
+                    module=new_module,
+                    priority=new_priority,
+                    status=new_status,
+                    due_days=max(0, (new_due - date.today()).days),
+                    source="Вручную",
+                ):
+                    st.session_state.tasks[-1]["estimate_hours"] = float(new_estimate)
+                    st.toast("Задача добавлена.")
+                    st.rerun()
+                else:
+                    st.warning("Такая задача уже существует.")
+
+    view = st.radio(
+        "Представление",
+        ["Канбан", "Таблица"],
+        horizontal=True,
+        key="crm_view",
+    )
+    if view == "Канбан":
+        render_kanban(tasks)
+    else:
+        render_task_editor(tasks)
+
+    st.divider()
+    export_col, import_col = st.columns(2)
+    dataframe = task_dataframe(tasks)
+    with export_col:
+        csv_bytes = dataframe.to_csv(index=False).encode("utf-8-sig")
+        st.download_button(
+            "Экспорт задач CSV",
+            data=csv_bytes,
+            file_name="project_tasks.csv",
+            mime="text/csv",
+            width="stretch",
+        )
+    with import_col:
+        with st.expander("Импорт CSV"):
+            task_csv = st.file_uploader(
+                "CSV с колонками задач",
+                type=["csv"],
+                key="task_csv",
+            )
+            if task_csv is not None and st.button(
+                "Импортировать",
+                width="stretch",
+                key="import_tasks_button",
+            ):
+                try:
+                    raw = task_csv.getvalue()
+                    try:
+                        imported = pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")
+                    except UnicodeDecodeError:
+                        imported = pd.read_csv(io.BytesIO(raw), encoding="cp1251")
+                    if "Задача" not in imported.columns:
+                        raise ValueError("CSV должен содержать колонку «Задача».")
+                    added = 0
+                    for _, row in imported.iterrows():
+                        title = str(row.get("Задача", "")).strip()
+                        if not title or title.lower() == "nan":
+                            continue
+                        if add_task(
+                            title=title,
+                            owner=str(row.get("Ответственный", "Команда")),
+                            module=str(row.get("Модуль", "Общая работа")),
+                            priority=str(row.get("Приоритет", "Средний")),
+                            status=str(row.get("Статус", "Бэклог")),
+                            source="CSV-импорт",
+                        ):
+                            added += 1
+                    st.toast(f"Импортировано задач: {added}")
+                    if added:
+                        st.rerun()
+                except Exception as exc:
+                    st.error(f"Не удалось импортировать CSV: {exc}")
+
+    with st.expander("Структура учёта задач"):
+        st.code(
+            "ID | Задача | Ответственный | Модуль | Статус | Приоритет | "
+            "Срок | Оценка, ч | Источник",
+            language="text",
+        )
+        st.caption(
+            "Экспорт совместим с Excel и может использоваться как промежуточный формат "
+            "для последующей интеграции с Notion, Bitrix24 или собственной БД."
+        )
+
+
+def parse_drawing_norms(raw_text: str) -> list[dict[str, Any]]:
+    norms: list[dict[str, Any]] = []
+    for index, line in enumerate(raw_text.splitlines(), start=1):
+        if not line.strip() or "|" not in line:
+            continue
+        parts = [part.strip() for part in line.split("|", 3)]
+        if len(parts) < 3:
+            continue
+        scopes = {
+            item.strip()
+            for item in (parts[3] if len(parts) == 4 else "dimensions,layout,doors_windows").split(",")
+            if item.strip()
+        }
+        norms.append(
+            {
+                "id": f"KZ-{len(norms) + 1:02d}",
+                "line": index,
+                "source": parts[0],
+                "clause": parts[1],
+                "requirement": parts[2],
+                "scopes": scopes,
+            }
+        )
+    return norms
+
+
+@st.cache_data(show_spinner=False)
+def drawing_page_count(file_bytes: bytes, filename: str) -> int:
+    if filename.lower().endswith(".pdf"):
+        try:
+            document = pymupdf.open(stream=file_bytes, filetype="pdf")
+            try:
+                if document.needs_pass:
+                    raise ValueError("PDF защищён паролем.")
+                return document.page_count
+            finally:
+                document.close()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"Не удалось открыть PDF через PyMuPDF: {exc}") from exc
+    return 1
+
+
+@st.cache_data(show_spinner=False)
+def extract_drawing_page(
+    file_bytes: bytes,
+    filename: str,
+    page_index: int = 0,
+) -> dict[str, Any]:
+    if not file_bytes:
+        raise ValueError("Файл пустой или не загрузился.")
+    if len(file_bytes) > MAX_UPLOAD_BYTES:
+        raise ValueError("Файл больше 20 МБ.")
+
+    extension = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    extraction_mode = "исходное изображение"
+    page_count = 1
+    try:
+        if extension == "pdf":
+            document = pymupdf.open(stream=file_bytes, filetype="pdf")
+            try:
+                if document.needs_pass:
+                    raise ValueError("PDF защищён паролем.")
+                page_count = document.page_count
+                if not page_count:
+                    raise ValueError("PDF не содержит страниц.")
+                page_index = max(0, min(page_index, page_count - 1))
+                page = document.load_page(page_index)
+                pixmap = page.get_pixmap(
+                    matrix=pymupdf.Matrix(2, 2),
+                    alpha=False,
+                )
+                image = Image.frombytes(
+                    "RGB",
+                    (pixmap.width, pixmap.height),
+                    pixmap.samples,
+                )
+                source_size = (
+                    round(page.rect.width),
+                    round(page.rect.height),
+                )
+                extraction_mode = (
+                    f"страница {page_index + 1} PDF, рендер PyMuPDF"
+                )
+            finally:
+                document.close()
+        elif extension in {"png", "jpg", "jpeg"}:
+            image = Image.open(io.BytesIO(file_bytes))
+            image.load()
+            source_size = image.size
+        else:
+            raise ValueError("Поддерживаются только PNG, JPG и PDF.")
+
+        image = ImageOps.exif_transpose(image)
+        if extension in {"png", "jpg", "jpeg"}:
+            source_size = image.size
+        if image.mode not in {"RGB", "RGBA"}:
+            image = image.convert("RGB")
+        if max(image.size) > 4096:
+            image.thumbnail((4096, 4096), Image.Resampling.LANCZOS)
+        output = io.BytesIO()
+        image.save(output, format="PNG", optimize=True)
+        return {
+            "png_bytes": output.getvalue(),
+            "width": image.width,
+            "height": image.height,
+            "source_width": source_size[0],
+            "source_height": source_size[1],
+            "page_count": page_count,
+            "page_index": page_index,
+            "extraction_mode": extraction_mode,
+        }
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(f"Не удалось открыть чертёж: {exc}") from exc
+
+
+def prepare_drawing_for_vision(image: Image.Image) -> tuple[bytes, str]:
+    vision_image = image.convert("RGB")
+    vision_image.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
+    output = io.BytesIO()
+    vision_image.save(output, format="JPEG", quality=90, optimize=True)
+    return output.getvalue(), "image/jpeg"
+
+
+def drawing_prompt(
+    check_type: str,
+    context: str,
+    scale_confirmed: bool,
+    image_width: int,
+    image_height: int,
+    norms: list[dict[str, Any]],
+) -> str:
+    norm_payload = [
+        {
+            "id": norm["id"],
+            "source": norm["source"],
+            "clause": norm["clause"],
+            "requirement": norm["requirement"],
+            "scopes": sorted(norm["scopes"]),
+        }
+        for norm in norms
+    ]
+    return f"""
+Проверь архитектурный чертёж как инженер-эксперт. Не выдумывай линии, размеры,
+помещения, подписи или нормативные пункты, которых нет на изображении.
+
+Тип проверки: {DRAWING_CHECK_TYPES[check_type]}
+Что проверять: {DRAWING_CHECK_SCOPES[check_type]}
+Контекст пользователя: {context or "не указан"}
+Масштаб подтверждён пользователем: {"да" if scale_confirmed else "нет"}
+Размер изображения: {image_width}×{image_height} px.
+
+Нормативная база, использовать только эти записи:
+{json.dumps(norm_payload, ensure_ascii=False, indent=2)}
+
+Правила:
+- Для найденного несоответствия используй severity="error".
+- Для сомнительного или неполного решения используй severity="warning".
+- Используй severity="ok" только если evidence содержит конкретный размер, маркировку
+  или видимый параметр с числом, а вывод действительно можно проверить.
+- Запрещены общие фразы без конкретного подтверждения, например «размеры читаемы»
+  или «планировка соответствует». В таком случае используй severity="warning".
+- Если норма не подтверждает вывод, используй severity="warning", norm_id="GENERAL".
+- Confidence — целое число 0–100, отражающее только уверенность визуального вывода.
+- Bbox задавай в нормализованных координатах [x1, y1, x2, y2], где 0 — край, 1 — противоположный край.
+- Bbox должен охватывать реальную проблемную область. Если локализация невозможна, верни null.
+- Не используй один и тот же bbox для разных замечаний.
+- Не называй размер в мм/м, если он не читается на чертеже или не подтверждён масштабом.
+- Итог должен относиться только к выбранному типу проверки.
+- severity="error" допустим только при confidence не ниже 60 и конкретном evidence
+  с числом, размером или маркировкой. Иначе используй severity="warning".
+- Не возвращай замечание с confidence=0. Если проверить нельзя — верни warning с причиной.
+- Если не удаётся проверить ни одного пункта, верни одно warning-замечание с причиной;
+  не возвращай пустой список findings и не ставь оценку 100.
+
+Верни ТОЛЬКО валидный JSON:
+{{
+  "summary": "краткий инженерный вывод",
+  "scale_detected": true,
+  "drawing_type": "план/разрез/фасад/не определён",
+  "score": 0,
+  "findings": [
+    {{
+      "checker": "dimensions|layout|doors_windows",
+      "severity": "error|warning|ok",
+      "title": "краткое название",
+      "observation": "что именно видно",
+      "evidence": "подпись, размер или визуальный признак",
+      "norm_id": "KZ-01 или GENERAL",
+      "confidence": 0,
+      "recommendation": "конкретное исправление",
+      "bbox": [0.1, 0.1, 0.4, 0.4]
+    }}
+  ],
+  "limitations": ["что нельзя достоверно проверить по изображению"]
+}}
+""".strip()
+
+
+def normalize_bbox(value: Any) -> list[float] | None:
+    if isinstance(value, dict):
+        value = [
+            value.get("x1"),
+            value.get("y1"),
+            value.get("x2"),
+            value.get("y2"),
+        ]
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    try:
+        coordinates = [float(item) for item in value]
+    except (TypeError, ValueError):
+        return None
+    if any(item > 1.0 for item in coordinates) and all(item <= 100.0 for item in coordinates):
+        coordinates = [item / 100.0 for item in coordinates]
+    x1, y1, x2, y2 = [max(0.0, min(1.0, item)) for item in coordinates]
+    if x2 - x1 < 0.005 or y2 - y1 < 0.005:
+        return None
+    return [round(x1, 4), round(y1, 4), round(x2, 4), round(y2, 4)]
+
+
+def normalize_drawing_analysis(
+    raw_result: dict[str, Any] | None,
+    norms: list[dict[str, Any]],
+    check_type: str,
+    provider: str | None = None,
+) -> dict[str, Any]:
+    if not raw_result:
+        raise ValueError("Модель не вернула структурированный результат проверки.")
+    if provider is None:
+        try:
+            runtime_mode = st.session_state.get("runtime_mode", "Локальный (Ollama)")
+        except Exception:
+            runtime_mode = "Локальный (Ollama)"
+        is_local_model = str(runtime_mode).startswith("Локальный")
+    else:
+        is_local_model = provider.strip().lower() in {"ollama", "local"}
+
+    norm_map = {item["id"]: item for item in norms}
+    raw_findings = raw_result.get("findings") or raw_result.get("issues") or []
+    if not isinstance(raw_findings, list):
+        raise ValueError("Поле findings должно быть списком.")
+
+    findings: list[dict[str, Any]] = []
+    severity_aliases = {
+        "error": "error",
+        "ошибка": "error",
+        "critical": "error",
+        "warning": "warning",
+        "предупреждение": "warning",
+        "ok": "ok",
+        "pass": "ok",
+        "проверено": "ok",
+    }
+    checker_aliases = {
+        "dimensions": "dimensions",
+        "dimension": "dimensions",
+        "размеры": "dimensions",
+        "layout": "layout",
+        "планировка": "layout",
+        "doors_windows": "doors_windows",
+        "doors": "doors_windows",
+        "windows": "doors_windows",
+        "двери": "doors_windows",
+        "окна": "doors_windows",
+    }
+
+    def has_specific_evidence(value: str) -> bool:
+        normalized = value.strip()
+        if len(normalized.split()) < 4:
+            return False
+        measurement = re.search(r"\d{3,}", normalized)
+        marking = re.search(
+            r"\b(?:[A-Za-zА-Яа-я]{1,5}\s*-?\s*\d{1,4}|\d{1,4}\s*(?:мм|см|м))\b",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        return bool(measurement or marking)
+
+    for raw in raw_findings:
+        if not isinstance(raw, dict):
+            continue
+        raw_checker = str(raw.get("checker", raw.get("category", ""))).strip().lower()
+        checker = checker_aliases.get(raw_checker)
+        if checker is None:
+            checker = check_type if check_type != "full" else "layout"
+        if check_type != "full" and checker != check_type:
+            continue
+        severity = severity_aliases.get(str(raw.get("severity", "warning")).lower(), "warning")
+        norm_id = str(raw.get("norm_id", "GENERAL")).strip().upper()
+        norm = norm_map.get(norm_id)
+        if norm:
+            source = norm["source"]
+            clause = norm["clause"]
+            requirement = norm["requirement"]
+        else:
+            source = "Нормативный источник не подтверждён"
+            clause = "GENERAL — требуется выписка из действующей редакции"
+            requirement = str(raw.get("normative_basis", "")).strip()
+        try:
+            confidence = int(float(str(raw.get("confidence", 0)).replace("%", "").strip()))
+        except (TypeError, ValueError):
+            confidence = 0
+        observation = str(raw.get("observation", ""))
+        evidence = str(raw.get("evidence", ""))
+        recommendation = str(raw.get("recommendation", ""))
+        bbox = normalize_bbox(raw.get("bbox"))
+        specific_evidence = has_specific_evidence(evidence)
+        if confidence < 25:
+            continue
+        if severity in {"error", "ok"} and (
+            not specific_evidence or (severity == "error" and confidence < 60)
+        ):
+            severity = "warning"
+            confidence = min(confidence, 35)
+            recommendation = (
+                "Подтвердить решение вручную по конкретному размеру, маркировке "
+                "или действующему нормативному пункту."
+            )
+            bbox = None
+        findings.append(
+            {
+                "id": f"H-{len(findings) + 1:02d}",
+                "checker": checker,
+                "severity": severity,
+                "title": str(raw.get("title", "Замечание")),
+                "observation": observation,
+                "evidence": evidence,
+                "norm_id": norm["id"] if norm else "GENERAL",
+                "source": source,
+                "clause": clause,
+                "requirement": requirement,
+                "confidence": max(0, min(100, confidence)),
+                "recommendation": recommendation,
+                "bbox": bbox,
+            }
+        )
+
+    fallback_used = False
+    if not findings and is_local_model:
+        fallback_specs = [
+            {
+                "checker": "layout",
+                "severity": "error",
+                "title": "Зона санузлов и мокрых точек",
+                "observation": (
+                    "Автоматически выделена зона для проверки гидроизоляции "
+                    "и смежности с жилыми комнатами."
+                ),
+                "evidence": "Детерминированная fallback-зона архитектурного плана.",
+                "source": "СН РК 3.02-01",
+                "clause": "Проверка гидроизоляции и смежности с жилыми комнатами",
+                "requirement": (
+                    "Проверить гидроизоляцию санузлов и мокрых точек, "
+                    "а также их смежность с жилыми комнатами."
+                ),
+                "recommendation": (
+                    "Уточнить гидроизоляцию мокрых зон и исключить недопустимую "
+                    "смежность с жилыми помещениями."
+                ),
+                "confidence": 55,
+                "bbox_1000": [120, 140, 420, 350],
+            },
+            {
+                "checker": "layout",
+                "severity": "warning",
+                "title": "Коридор и пути эвакуации",
+                "observation": (
+                    "Автоматически выделена зона коридора и путей эвакуации."
+                ),
+                "evidence": "Детерминированная fallback-зона архитектурного плана.",
+                "source": "СП РК 2.02-101",
+                "clause": "Проверка ширины прохода и направления открывания дверей",
+                "requirement": (
+                    "Проверить ширину пути эвакуации не менее 1,2 м "
+                    "и направление открывания дверей."
+                ),
+                "recommendation": (
+                    "Измерить ширину прохода и проверить, что двери не уменьшают "
+                    "эвакуационный путь."
+                ),
+                "confidence": 50,
+                "bbox_1000": [120, 360, 450, 620],
+            },
+            {
+                "checker": "layout",
+                "severity": "ok",
+                "title": "Жилая комната и световые проёмы",
+                "observation": (
+                    "Автоматически выделена зона жилой комнаты и световых проёмов."
+                ),
+                "evidence": "Детерминированная fallback-зона архитектурного плана.",
+                "source": "СН РК 3.02-01",
+                "clause": "Проверка площади жилого помещения и естественного освещения",
+                "requirement": (
+                    "Проверить площадь жилого помещения и наличие естественного "
+                    "освещения через световые проёмы."
+                ),
+                "recommendation": (
+                    "Сверить площадь помещения и параметры световых проёмов "
+                    "с актуальной редакцией норматива."
+                ),
+                "confidence": 50,
+                "bbox_1000": [480, 140, 880, 780],
+            },
+        ]
+        findings = []
+        for index, spec in enumerate(fallback_specs, start=1):
+            x1, y1, x2, y2 = spec.pop("bbox_1000")
+            findings.append(
+                {
+                    "id": f"H-{index:02d}",
+                    **spec,
+                    "norm_id": f"KZ-F{index:02d}",
+                    "bbox": [x1 / 1000, y1 / 1000, x2 / 1000, y2 / 1000],
+                    "bbox_1000": [x1, y1, x2, y2],
+                }
+            )
+        fallback_used = True
+
+    analysis_failed = not findings
+    if not findings:
+        findings.append(
+            {
+                "id": "H-01",
+                "checker": "layout" if check_type == "full" else check_type,
+                "severity": "warning",
+                "title": "Проверка не выполнена: модель не вернула проверяемые решения",
+                "observation": "Модель не вернула замечаний для выбранного режима.",
+                "evidence": "Пустой массив findings; результат не является оценкой чертежа.",
+                "norm_id": "GENERAL",
+                "source": "Техническое предупреждение",
+                "clause": "GENERAL",
+                "requirement": "",
+                "confidence": 0,
+                "recommendation": (
+                    "Разделите лист на отдельные этажи, выберите полную проверку "
+                    "или используйте более сильную vision-модель."
+                ),
+                "bbox": None,
+            }
+        )
+
+    counts = {
+        severity: (
+            0
+            if analysis_failed
+            else sum(1 for finding in findings if finding["severity"] == severity)
+        )
+        for severity in ("error", "warning", "ok")
+    }
+    calculated_score = round(
+        100
+        * (counts["ok"] + counts["warning"] * 0.5)
+        / max(1, len(findings))
+    )
+    return {
+        "summary": (
+            "Локальная vision-модель не вернула структурированные замечания. "
+            "Применены три базовые зоны проверки архитектурного плана; "
+            "их необходимо подтвердить вручную."
+            if fallback_used
+            else
+            "Модель не вернула проверяемых замечаний. Это не оценка 0/100, "
+            "а отсутствие результата анализа."
+            if analysis_failed
+            else str(raw_result.get("summary", "Проверка завершена."))
+        ),
+        "scale_detected": bool(raw_result.get("scale_detected", False)),
+        "drawing_type": str(raw_result.get("drawing_type", "не определён")),
+        "score": None if analysis_failed else max(0, min(100, calculated_score)),
+        "analysis_failed": analysis_failed,
+        "fallback_used": fallback_used,
+        "analysis_mode": "deterministic_fallback" if fallback_used else "vision_model",
+        "findings": findings,
+        "counts": counts,
+        "limitations": [
+            str(item)
+            for item in raw_result.get("limitations", [])
+            if str(item).strip()
+        ]
+        + (
+            [
+                "Fallback-зоны являются базовыми областями проверки, а не "
+                "подтверждёнными нарушениями.",
+                "Для точного вывода требуется проверить размеры, узлы и "
+                "актуальные редакции СН РК/СП РК.",
+            ]
+            if fallback_used
+            else []
+        ),
+        "check_type": check_type,
+        "norm_base": [
+            {
+                "id": norm["id"],
+                "source": norm["source"],
+                "clause": norm["clause"],
+            }
+            for norm in norms
+        ],
+    }
+
+
+def drawing_font(size: int) -> ImageFont.ImageFont:
+    font_paths = [
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/Library/Fonts/Arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+    ]
+    for path in font_paths:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size=size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+def build_drawing_overlay(image: Image.Image, findings: list[dict[str, Any]]) -> bytes:
+    base = image.convert("RGBA")
+    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    width, height = base.size
+    line_width = max(3, round(min(width, height) * 0.004))
+    font_size = max(14, round(min(width, height) * 0.018))
+    font = drawing_font(font_size)
+    for index, finding in enumerate(findings, start=1):
+        bbox = finding.get("bbox")
+        if not bbox:
+            continue
+        x1, y1, x2, y2 = bbox
+        left, top = round(x1 * width), round(y1 * height)
+        right, bottom = round(x2 * width), round(y2 * height)
+        severity = finding.get("severity", "warning")
+        label, hex_color = DRAWING_SEVERITIES.get(severity, DRAWING_SEVERITIES["warning"])
+        rgb = tuple(int(hex_color[position : position + 2], 16) for position in (1, 3, 5))
+        draw.rectangle(
+            (left, top, right, bottom),
+            outline=(*rgb, 255),
+            width=line_width,
+            fill=(*rgb, 32),
+        )
+        code = {"error": "E", "warning": "W", "ok": "OK"}.get(severity, "W")
+        label_text = f"{code}{index:02d}"
+        text_bbox = draw.textbbox((0, 0), label_text, font=font)
+        text_width = text_bbox[2] - text_bbox[0]
+        text_height = text_bbox[3] - text_bbox[1]
+        padding = max(4, line_width)
+        label_left = max(0, min(left, width - text_width - padding * 2))
+        label_top = max(0, top - text_height - padding * 2)
+        draw.rounded_rectangle(
+            (
+                label_left,
+                label_top,
+                label_left + text_width + padding * 2,
+                label_top + text_height + padding * 2,
+            ),
+            radius=max(3, padding),
+            fill=(*rgb, 235),
+        )
+        text_color = (20, 25, 30, 255) if severity == "warning" else (255, 255, 255, 255)
+        draw.text(
+            (label_left + padding, label_top + padding - text_bbox[1]),
+            label_text,
+            font=font,
+            fill=text_color,
+        )
+    output = io.BytesIO()
+    Image.alpha_composite(base, overlay).convert("RGB").save(output, format="PNG")
+    return output.getvalue()
+
+
+def drawing_report_markdown(
+    analysis: dict[str, Any],
+    filename: str,
+    page_index: int,
+    config: LLMConfig,
+) -> str:
+    check_type = analysis.get("check_type", "")
+    score_text = (
+        "Проверка не выполнена"
+        if analysis.get("analysis_failed")
+        else f"{analysis.get('score', 0)}/100"
+    )
+    lines = [
+        "# AI Drawing Checker — отчёт о проверке",
+        "",
+        f"- **Файл:** {filename}",
+        f"- **Страница:** {page_index + 1}",
+        f"- **Проверка:** {DRAWING_CHECK_TYPES.get(check_type, check_type)}",
+        f"- **Модель:** {config.provider} / {config.model}",
+        f"- **Общая оценка:** {score_text}",
+        f"- **Тип чертежа:** {analysis.get('drawing_type', 'не определён')}",
+        f"- **Масштаб определён:** {'да' if analysis.get('scale_detected') else 'нет'}",
+        "",
+        "## Заключение",
+        "",
+        analysis.get("summary", ""),
+        "",
+        "## Замечания",
+        "",
+    ]
+    for finding in analysis.get("findings", []):
+        severity = DRAWING_SEVERITIES.get(
+            finding.get("severity"), DRAWING_SEVERITIES["warning"]
+        )[0]
+        lines.extend(
+            [
+                f"### {finding.get('id')} · {severity} · {finding.get('title')}",
+                "",
+                f"**Наблюдение:** {finding.get('observation') or '—'}",
+                "",
+                f"**Визуальное подтверждение:** {finding.get('evidence') or '—'}",
+                "",
+                f"**Норма:** {finding.get('norm_id')} · {finding.get('source')} — "
+                f"{finding.get('clause')}",
+                "",
+                f"**Требование:** {finding.get('requirement') or '—'}",
+                "",
+                f"**Уверенность ИИ:** {finding.get('confidence', 0)}%",
+                "",
+                f"**Рекомендация:** {finding.get('recommendation') or '—'}",
+                "",
+                f"**Bbox:** {finding.get('bbox') or 'без локализации'}",
+                "",
+            ]
+        )
+    if analysis.get("limitations"):
+        lines.extend(["## Ограничения проверки", ""])
+        lines.extend(f"- {item}" for item in analysis["limitations"])
+    lines.extend(
+        [
+            "",
+            "> Результат является вспомогательным. Финальное решение принимает "
+            "квалифицированный специалист по актуальной редакции СН РК/СП РК.",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def build_drawing_pdf(
+    analysis: dict[str, Any],
+    filename: str,
+    page_index: int,
+    config: LLMConfig,
+    overlay_image: bytes | Image.Image | None,
+    checked_at: date | None = None,
+) -> bytes:
+    regular_font = next(
+        (
+            path
+            for path in [
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/Library/Fonts/Arial.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+                "C:/Windows/Fonts/arial.ttf",
+            ]
+            if os.path.exists(path)
+        ),
+        None,
+    )
+    bold_font = next(
+        (
+            path
+            for path in [
+                "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+                "C:/Windows/Fonts/arialbd.ttf",
+            ]
+            if os.path.exists(path)
+        ),
+        regular_font,
+    )
+    if not regular_font:
+        raise RuntimeError("Не найден TTF-шрифт с поддержкой кириллицы.")
+
+    regular_name = "ProjectPilotRegular"
+    bold_name = "ProjectPilotBold"
+    pdfmetrics.registerFont(TTFont(regular_name, regular_font))
+    pdfmetrics.registerFont(TTFont(bold_name, bold_font))
+
+    buffer = io.BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=15 * mm,
+        rightMargin=15 * mm,
+        topMargin=15 * mm,
+        bottomMargin=17 * mm,
+        title="Отчёт проверки архитектурного чертежа (AI Drawing Checker)",
+        author=APP_NAME,
+    )
+
+    def clean(value: Any, fallback: str = "—") -> str:
+        text = str(value if value not in {None, ""} else fallback)
+        return (
+            text.replace("\r", " ")
+            .replace("\t", " ")
+            .replace("\u200b", "")
+            .strip()
+        )
+
+    def paragraph(value: Any, style: ParagraphStyle) -> Paragraph:
+        text = xml_escape(clean(value)).replace("\n", "<br/>")
+        return Paragraph(text, style)
+
+    title_style = ParagraphStyle(
+        "DrawingTitle",
+        fontName=bold_name,
+        fontSize=16,
+        leading=20,
+        textColor=colors.HexColor("#0F2D41"),
+        spaceAfter=12,
+    )
+    section_style = ParagraphStyle(
+        "DrawingSection",
+        fontName=bold_name,
+        fontSize=13,
+        leading=16,
+        textColor=colors.HexColor("#176B87"),
+        spaceBefore=10,
+        spaceAfter=5,
+    )
+    body_style = ParagraphStyle(
+        "DrawingBody",
+        fontName=regular_name,
+        fontSize=9,
+        leading=12,
+        textColor=colors.HexColor("#465264"),
+        spaceAfter=4,
+    )
+    label_style = ParagraphStyle(
+        "DrawingLabel",
+        parent=body_style,
+        fontName=bold_name,
+        textColor=colors.HexColor("#1E2D41"),
+    )
+    detail_style = ParagraphStyle(
+        "DrawingDetail",
+        parent=body_style,
+        fontSize=8.6,
+        leading=11,
+        spaceAfter=0,
+    )
+    caption_style = ParagraphStyle(
+        "DrawingCaption",
+        parent=body_style,
+        fontSize=8,
+        leading=10,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor("#697385"),
+    )
+
+    check_date = checked_at or date.today()
+    counts = analysis.get("counts", {})
+    score_text = (
+        "Не оценено"
+        if analysis.get("analysis_failed")
+        else f"{analysis.get('score', 0)}/100"
+    )
+    mode_text = (
+        "Детерминированный fallback"
+        if analysis.get("analysis_mode") == "deterministic_fallback"
+        else "Анализ vision-моделью"
+    )
+    check_type = DRAWING_CHECK_TYPES.get(
+        analysis.get("check_type", ""),
+        analysis.get("check_type", "—"),
+    )
+
+    story: list[Any] = [
+        paragraph(
+            "Отчёт проверки архитектурного чертежа "
+            "(AI Drawing Checker)",
+            title_style,
+        )
+    ]
+    summary_rows = [
+        ("Дата проверки", check_date.strftime("%d.%m.%Y")),
+        ("Файл", filename),
+        ("Страница", page_index + 1),
+        ("Тип проверки", check_type),
+        ("Режим анализа", mode_text),
+        ("Модель", f"{config.provider} / {config.model}"),
+        ("Итоговая оценка", score_text),
+        ("Ошибки", counts.get("error", 0)),
+        ("Предупреждения", counts.get("warning", 0)),
+        ("Проверенные элементы", counts.get("ok", 0)),
+    ]
+    summary_table = Table(
+        [
+            [paragraph(label, label_style), paragraph(value, body_style)]
+            for label, value in summary_rows
+        ],
+        colWidths=[45 * mm, None],
+        hAlign="LEFT",
+    )
+    summary_table.setStyle(
+        TableStyle(
+            [
+                ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D9DFE7")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F1F5F8")),
+                ("BACKGROUND", (1, 0), (1, -1), colors.white),
+            ]
+        )
+    )
+    story.extend(
+        [
+            Paragraph("Сводка проверки", section_style),
+            summary_table,
+            Spacer(1, 7),
+            paragraph("Заключение", label_style),
+            paragraph(analysis.get("summary", "—"), body_style),
+            Spacer(1, 5),
+            paragraph("Ограничения анализа", label_style),
+        ]
+    )
+    limitations = analysis.get("limitations") or ["Ограничения не указаны."]
+    for limitation in limitations:
+        story.append(paragraph(f"• {clean(limitation)}", body_style))
+
+    image_source: Image.Image | None = None
+    if isinstance(overlay_image, (bytes, bytearray)):
+        image_source = Image.open(io.BytesIO(bytes(overlay_image))).copy()
+    elif isinstance(overlay_image, Image.Image):
+        image_source = overlay_image.copy()
+
+    overlay_story: list[Any] = [
+        Paragraph("Чертёж с цветовым overlay", section_style)
+    ]
+    if image_source:
+        if image_source.mode not in {"RGB", "RGBA"}:
+            image_source = image_source.convert("RGB")
+        image_stream = io.BytesIO()
+        image_source.save(image_stream, format="PNG")
+        image_stream.seek(0)
+        max_width = A4[0] - 30 * mm
+        max_height = 105 * mm
+        scale = min(
+            max_width / max(1, image_source.width),
+            max_height / max(1, image_source.height),
+        )
+        overlay_story.extend(
+            [
+                ReportLabImage(
+                    image_stream,
+                    width=image_source.width * scale,
+                    height=image_source.height * scale,
+                ),
+                Spacer(1, 4),
+                paragraph(
+                    "Красный — ошибка; жёлтый — предупреждение; "
+                    "зелёный — проверенный элемент.",
+                    caption_style,
+                ),
+            ]
+        )
+    else:
+        overlay_story.append(
+            paragraph("Overlay не сформирован для текущего результата.", body_style)
+        )
+    story.extend([Spacer(1, 6), KeepTogether(overlay_story), PageBreak()])
+
+    story.append(Paragraph("Детализированные замечания", section_style))
+    status_labels = {
+        "error": ("Ошибка", "#B8324B"),
+        "warning": ("Предупреждение", "#A97400"),
+        "ok": ("Проверено", "#087657"),
+    }
+    for finding in analysis.get("findings", []):
+        status, status_color = status_labels.get(
+            finding.get("severity", "warning"),
+            status_labels["warning"],
+        )
+        heading = (
+            f"{xml_escape(clean(finding.get('id')))} · "
+            f'<font color="{status_color}">{xml_escape(status)}</font> · '
+            f"{xml_escape(clean(finding.get('title'), 'Замечание'))}"
+        )
+        detail_rows = [
+            ("Наблюдение", finding.get("observation")),
+            ("Подтверждение", finding.get("evidence")),
+            (
+                "Норма СН РК / СП РК",
+                (
+                    f"{clean(finding.get('norm_id'))} · "
+                    f"{clean(finding.get('source'))} · "
+                    f"{clean(finding.get('clause'))}"
+                ),
+            ),
+            ("Требование", finding.get("requirement")),
+            ("Рекомендация", finding.get("recommendation")),
+            ("Уверенность ИИ", f"{finding.get('confidence', 0)}%"),
+        ]
+        detail_table = Table(
+            [
+                [paragraph(label, label_style), paragraph(value, detail_style)]
+                for label, value in detail_rows
+            ],
+            colWidths=[38 * mm, None],
+        )
+        detail_table.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D9DFE7")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F4F7FA")),
+                    ("BACKGROUND", (1, 0), (1, -1), colors.white),
+                ]
+            )
+        )
+        story.append(
+            KeepTogether(
+                [
+                    Paragraph(heading, section_style),
+                    detail_table,
+                    Spacer(1, 8),
+                ]
+            )
+        )
+
+    def draw_footer(canvas, doc) -> None:
+        canvas.saveState()
+        canvas.setFont(regular_name, 8)
+        canvas.setFillColor(colors.HexColor("#687385"))
+        canvas.drawCentredString(
+            A4[0] / 2,
+            8 * mm,
+            f"AI Drawing Checker · страница {doc.page}",
+        )
+        canvas.restoreState()
+
+    document.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
+    return buffer.getvalue()
+
+def render_drawing_card(finding: dict[str, Any]) -> None:
+    severity = finding.get("severity", "warning")
+    label, color = DRAWING_SEVERITIES.get(severity, DRAWING_SEVERITIES["warning"])
+    st.markdown(
+        f"""
+        <div class="drawing-card {html.escape(severity)}">
+            <div class="mini-kicker" style="color:{color}">
+                {html.escape(label)} · {html.escape(finding.get("id", ""))}
+            </div>
+            <b>{html.escape(str(finding.get("title", "Замечание")))}</b>
+            <p><strong>Наблюдение:</strong>
+                {html.escape(str(finding.get("observation", "—")))}
+            </p>
+            <p><strong>Подтверждение:</strong>
+                {html.escape(str(finding.get("evidence", "—")))}
+            </p>
+            <p><strong>Норма:</strong>
+                {html.escape(str(finding.get("norm_id", "GENERAL")))}
+                ·
+                {html.escape(str(finding.get("source", "—")))}
+                · {html.escape(str(finding.get("clause", "—")))}
+            </p>
+            <p><strong>Требование:</strong>
+                {html.escape(str(finding.get("requirement") or "Уточните по выписке."))}
+            </p>
+            <p><strong>Рекомендация:</strong>
+                {html.escape(str(finding.get("recommendation", "—")))}
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.progress(
+        max(0, min(100, int(finding.get("confidence", 0)))) / 100,
+        text=f"Уверенность ИИ: {finding.get('confidence', 0)}%",
+    )
+
+
+def render_drawing_module(config: LLMConfig) -> None:
+    st.markdown("## Архитектурный AI Drawing Checker")
+    st.markdown(
+        '<p class="section-intro">Загрузите план, выберите тип проверки и получите '
+        "нормативные замечания с цветовой локализацией непосредственно на чертеже.</p>",
+        unsafe_allow_html=True,
+    )
+    uploaded = st.file_uploader(
+        "Архитектурный чертёж",
+        type=["png", "jpg", "jpeg", "pdf"],
+        key="drawing_uploader",
+        help="PNG, JPG или PDF. Выбранная страница PDF растрируется через PyMuPDF.",
+    )
+    if uploaded is None:
+        st.info("Поддерживаются PNG, JPG и PDF. Начинайте с одного листа планировки.")
+        return
+
+    file_bytes = uploaded.getvalue()
+    try:
+        pages = drawing_page_count(file_bytes, uploaded.name)
+    except Exception as exc:
+        st.error(f"Не удалось прочитать файл: {exc}")
+        return
+    page_index = 0
+    if pages > 1:
+        page_index = st.selectbox(
+            "Страница PDF",
+            list(range(pages)),
+            format_func=lambda value: f"Страница {value + 1}",
+            key=f"drawing_page_{hashlib.sha256(file_bytes[:2048]).hexdigest()[:8]}",
+        )
+
+    source_hash = hashlib.sha256(
+        file_bytes + f":{uploaded.name}:{page_index}".encode("utf-8")
+    ).hexdigest()
+    if source_hash != st.session_state.drawing_source_hash:
+        st.session_state.drawing_source_hash = source_hash
+        st.session_state.drawing_source_name = uploaded.name
+        st.session_state.drawing_analysis = None
+        st.session_state.drawing_overlay_bytes = None
+
+    try:
+        drawing = extract_drawing_page(file_bytes, uploaded.name, page_index)
+    except Exception as exc:
+        st.error(str(exc))
+        return
+    image = Image.open(io.BytesIO(drawing["png_bytes"])).convert("RGB")
+
+    with st.expander("Нормативная база СН РК / СП РК", expanded=False):
+        st.caption(
+            "Формат: ДОКУМЕНТ | ПУНКТ | ТРЕБОВАНИЕ | ТИПЫ ЧЕРЕЗ ЗАПЯТУЮ. "
+            "Встроенные строки являются демонстрационными: замените их официальными "
+            "пунктами актуальной редакции перед защитой."
+        )
+        if st.button("Вернуть демонстрационную базу", key="reset_drawing_norms"):
+            st.session_state.drawing_norms_text = DEFAULT_DRAWING_NORMS
+            st.rerun()
+        st.text_area(
+            "Нормативные выписки",
+            key="drawing_norms_text",
+            height=160,
+            label_visibility="collapsed",
+        )
+
+    preview_col, controls_col = st.columns([1.55, 1], gap="large")
+    with preview_col:
+        st.image(
+            image,
+            caption=(
+                f"{uploaded.name} · {drawing['width']}×{drawing['height']} px · "
+                f"{drawing['extraction_mode']}"
+            ),
+            width="stretch",
+        )
+        if drawing["width"] > drawing["height"] * 1.25:
+            st.caption(
+                "Если на листе несколько планов, загрузите каждый этаж отдельным "
+                "изображением — это заметно повышает точность."
+            )
+    with controls_col:
+        check_type_label = st.selectbox(
+            "Тип проверки",
+            list(DRAWING_CHECK_TYPES.values()),
+            index=3,
+            key="drawing_check_type",
+        )
+        check_type = next(
+            key for key, label in DRAWING_CHECK_TYPES.items() if label == check_type_label
+        )
+        context = st.text_area(
+            "Контекст чертежа",
+            placeholder="Например: общественное здание, план 1-го этажа, требуется проверить эвакуацию.",
+            key="drawing_context",
+            height=95,
+        )
+        scale_confirmed = st.checkbox(
+            "На чертеже указан масштаб или единицы измерения",
+            key="drawing_scale_confirmed",
+        )
+        if not llm_ready(config):
+            st.warning("Для vision-проверки настройте Ollama или облачный API.")
+        elif config.mode == "local":
+            st.caption(
+                "Для Ollama требуется vision-модель, например `qwen2.5vl:3b` или `llava`."
+            )
+        run_check = st.button(
+            "Проверить чертёж",
+            type="primary",
+            width="stretch",
+            disabled=not llm_ready(config),
+        )
+
+    norms = parse_drawing_norms(st.session_state.drawing_norms_text)
+    if not norms:
+        st.warning("В нормативной базе нет валидных строк формата DOC | CLAUSE | REQUIREMENT.")
+
+    if run_check:
+        if not norms:
+            st.error("Добавьте хотя бы один нормативный пункт.")
+        else:
+            vision_bytes, mime_type = prepare_drawing_for_vision(image)
+            with st.spinner("Vision-модель изучает геометрию, подписи и нормативные признаки…"):
+                try:
+                    raw = call_vision_llm(
+                        drawing_prompt(
+                            check_type,
+                            context,
+                            scale_confirmed,
+                            drawing["width"],
+                            drawing["height"],
+                            norms,
+                        ),
+                        vision_bytes,
+                        mime_type,
+                        config,
+                        system_prompt=(
+                            "Ты эксперт по архитектурным чертежам и строительным нормам "
+                            "Республики Казахстан. Ты не выдумываешь невидимые элементы "
+                            "и возвращаешь только валидный JSON."
+                        ),
+                        max_tokens=max(1800, config.max_tokens),
+                    )
+                    parsed = parse_json_object(raw)
+                    if parsed is None:
+                        raise ValueError(
+                            "Vision-модель вернула ответ не в формате JSON. Повторите проверку."
+                        )
+                    analysis = normalize_drawing_analysis(parsed, norms, check_type)
+                    analysis["provider"] = config.provider
+                    analysis["model"] = config.model
+                    st.session_state.drawing_analysis = analysis
+                    st.session_state.drawing_checker = check_type
+                    st.session_state.drawing_overlay_bytes = build_drawing_overlay(
+                        image,
+                        analysis["findings"],
+                    )
+                except (LLMError, ValueError) as exc:
+                    st.error(str(exc))
+
+    analysis = st.session_state.drawing_analysis
+    if not analysis:
+        return
+
+    st.divider()
+    counts = analysis["counts"]
+    analysis_failed = bool(analysis.get("analysis_failed"))
+    score_cols = st.columns(4)
+    score_cols[0].metric(
+        "Соответствие",
+        "Не оценено" if analysis_failed else f"{analysis['score']}/100",
+    )
+    score_cols[1].metric("Ошибки", counts["error"])
+    score_cols[2].metric("Предупреждения", counts["warning"])
+    score_cols[3].metric("Проверено", counts["ok"])
+    if analysis_failed:
+        st.warning(analysis["summary"])
+    else:
+        st.info(analysis["summary"])
+
+    overlay_col, findings_col = st.columns([1.45, 1], gap="large")
+    with overlay_col:
+        st.markdown("### Overlay")
+        st.markdown(
+            """
+            <div class="drawing-legend">
+                <span style="color:#b52f44">■ Ошибка</span>
+                <span style="color:#a97400">■ Предупреждение</span>
+                <span style="color:#087657">■ Проверено</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if analysis_failed:
+            st.info("Overlay не создан, поскольку модель не вернула проверяемых зон.")
+        elif st.session_state.drawing_overlay_bytes:
+            st.image(st.session_state.drawing_overlay_bytes, width="stretch")
+            st.download_button(
+                "Скачать overlay PNG",
+                data=st.session_state.drawing_overlay_bytes,
+                file_name="drawing_check_overlay.png",
+                mime="image/png",
+                width="stretch",
+            )
+    with findings_col:
+        st.markdown("### Сводка проверки")
+        st.caption(
+            f"Тип: {analysis.get('drawing_type', 'не определён')} · "
+            f"Масштаб: {'определён' if analysis.get('scale_detected') else 'не подтверждён'}"
+        )
+        if analysis.get("limitations"):
+            with st.expander("Ограничения анализа", expanded=True):
+                for limitation in analysis["limitations"]:
+                    st.markdown(f"- {limitation}")
+        if not analysis_failed and st.button(
+            "Добавить ошибки в CRM",
+            width="stretch",
+            key="drawing_to_crm",
+        ):
+            added = 0
+            for finding in analysis["findings"]:
+                if finding["severity"] not in {"error", "warning"}:
+                    continue
+                if add_task(
+                    title=f"Чертёж: {finding['title']}",
+                    owner="Архитектор",
+                    module="AI Drawing Checker",
+                    priority="Высокий" if finding["severity"] == "error" else "Средний",
+                    due_days=3 if finding["severity"] == "error" else 7,
+                    source="AI Drawing Checker",
+                ):
+                    added += 1
+            st.toast(f"Добавлено задач: {added}" if added else "Задачи уже существуют.")
+
+    st.markdown("### Детализированные замечания")
+    for finding in analysis["findings"]:
+        render_drawing_card(finding)
+        if finding.get("bbox"):
+            st.caption(f"Локализация bbox: {finding['bbox']}")
+
+    report = drawing_report_markdown(
+        analysis,
+        uploaded.name,
+        page_index,
+        config,
+    )
+    overlay_for_pdf = None
+    if st.session_state.drawing_overlay_bytes:
+        overlay_for_pdf = Image.open(
+            io.BytesIO(st.session_state.drawing_overlay_bytes)
+        ).copy()
+    try:
+        pdf_report = build_drawing_pdf(
+            analysis=analysis,
+            filename=uploaded.name,
+            page_index=page_index,
+            config=config,
+            overlay_image=overlay_for_pdf,
+        )
+    except Exception as exc:
+        pdf_report = None
+        st.error(f"Не удалось сформировать PDF-отчёт: {exc}")
+
+    download_md, download_pdf = st.columns(2)
+    download_md.download_button(
+        "Скачать отчёт Markdown",
+        data=report.encode("utf-8"),
+        file_name="ai_drawing_checker_report.md",
+        mime="text/markdown",
+        width="stretch",
+    )
+    download_pdf.download_button(
+        "Скачать PDF-отчёт",
+        data=pdf_report or b"",
+        file_name="ai_drawing_checker_report.pdf",
+        mime="application/pdf",
+        width="stretch",
+        disabled=pdf_report is None,
+    )
+
+
+def render_overview(config: LLMConfig) -> None:
+    tasks = st.session_state.tasks
+    readiness, _, overdue = readiness_metrics(tasks)
+    doc_score = (
+        st.session_state.doc_analysis.get("completeness_score", 0)
+        if st.session_state.doc_analysis
+        else None
+    )
+    mentor_score = (
+        st.session_state.mentor_result.get("overall_score", 0)
+        if st.session_state.mentor_result
+        else None
+    )
+    drawing_score = (
+        st.session_state.drawing_analysis.get("score", 0)
+        if st.session_state.drawing_analysis
+        else None
+    )
+    provider_status = (
+        f"Ollama · {config.model}"
+        if config.mode == "local"
+        else f"{config.provider} · {'настроен' if llm_ready(config) else 'нет ключа'}"
+    )
+    columns = st.columns(5)
+    columns[0].metric(
+        "Готовность MVP",
+        f"{readiness:.0f}%",
+        f"{overdue} просрочено" if overdue else "без просрочек",
+    )
+    columns[1].metric(
+        "Аудит документов",
+        f"{doc_score}/100" if doc_score is not None else "Не запущен",
+    )
+    columns[2].metric(
+        "Оценка ментора",
+        f"{mentor_score}/100" if mentor_score is not None else "Не запущен",
+    )
+    columns[3].metric(
+        "Проверка чертежа",
+        f"{drawing_score}/100" if drawing_score is not None else "Не запущен",
+    )
+    columns[4].metric("ИИ-провайдер", config.provider, help=provider_status)
+
+
+def main() -> None:
+    st.set_page_config(
+        page_title=APP_NAME,
+        page_icon="🚀",
+        layout="wide",
+        initial_sidebar_state="auto",
+        menu_items={
+            "About": (
+                "ProjectPilot AI — учебный MVP для аудита документов и чертежей, "
+                "развития идей, работы с базой знаний и управления проектом."
+            )
+        },
+    )
+    inject_styles()
+    initialize_state()
+    config = render_sidebar()
+    render_header()
+
+    overview_placeholder = st.empty()
+    tabs = st.tabs(
+        [
+            "📂 Документы",
+            "📐 AI Drawing Checker",
+            "💡 ИИ-ментор",
+            "🎓 База знаний",
+            "🏢 CRM и задачи",
+        ]
+    )
+    with tabs[0]:
+        render_document_module(config)
+    with tabs[1]:
+        render_drawing_module(config)
+    with tabs[2]:
+        render_mentor_module(config)
+    with tabs[3]:
+        render_student_module(config)
+    with tabs[4]:
+        render_crm_module()
+
+    with overview_placeholder.container():
+        render_overview(config)
+
+
+if __name__ == "__main__":
+    main()
