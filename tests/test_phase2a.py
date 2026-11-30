@@ -372,6 +372,23 @@ class DrawingCoverageTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIsNone(app.normalize_bbox(value))
 
+    def test_drawing_crm_candidates_exclude_verified_items(self) -> None:
+        findings = [
+            {"severity": "error", "title": "Ошибка"},
+            {"severity": "warning", "title": "Предупреждение"},
+            {"severity": "ok", "title": "Проверено"},
+        ]
+        self.assertEqual(
+            [item["title"] for item in app.drawing_crm_candidates(findings)],
+            ["Ошибка", "Предупреждение"],
+        )
+
+    def test_drawing_crm_priority_auto_and_override(self) -> None:
+        auto = app.DRAWING_CRM_AUTO_PRIORITY
+        self.assertEqual(app.drawing_crm_priority("error", auto), "Высокий")
+        self.assertEqual(app.drawing_crm_priority("warning", auto), "Средний")
+        self.assertEqual(app.drawing_crm_priority("error", "Низкий"), "Низкий")
+
 
 class RetrievalCoverageTests(unittest.TestCase):
     docs = [
