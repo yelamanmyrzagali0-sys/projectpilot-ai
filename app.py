@@ -83,6 +83,15 @@ DRAWING_SEVERITIES = {
     "warning": ("Предупреждение", "#D99A19"),
     "ok": ("Проверено", "#168A67"),
 }
+DRAWING_CRM_OWNERS = (
+    "Архитектор",
+    "Главный инженер проекта (ГИП)",
+    "Инженер-конструктор",
+    "Руководитель проекта",
+    "Сметчик",
+    "Другое",
+)
+DRAWING_CRM_AUTO_PRIORITY = "По важности замечания"
 DEFAULT_DRAWING_NORMS = """СН РК 3.02-01-2011 | Пункт актуальной редакции | Эвакуационные пути и выходы должны обеспечивать безопасную эвакуацию и иметь проверяемую ширину | layout,doors_windows
 СП РК (актуальная редакция) | Пункт актуальной редакции | Размерные цепи, единицы измерения и масштаб должны быть однозначно читаемы | dimensions
 СП РК (актуальная редакция) | Пункт актуальной редакции | Размеры дверных и оконных проёмов должны соответствовать назначению помещения | doors_windows
@@ -3672,6 +3681,20 @@ def render_drawing_card(finding: dict[str, Any]) -> None:
     )
 
 
+def drawing_crm_candidates(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        finding
+        for finding in findings
+        if finding.get("severity") in {"error", "warning"}
+    ]
+
+
+def drawing_crm_priority(severity: str, selected_priority: str) -> str:
+    if selected_priority in TASK_PRIORITIES:
+        return selected_priority
+    return "Высокий" if severity == "error" else "Средний"
+
+
 def render_drawing_module(config: LLMConfig) -> None:
     st.markdown("## Архитектурный AI Drawing Checker")
     st.markdown(
@@ -3885,25 +3908,90 @@ def render_drawing_module(config: LLMConfig) -> None:
             with st.expander("Ограничения анализа", expanded=True):
                 for limitation in analysis["limitations"]:
                     st.markdown(f"- {limitation}")
-        if not analysis_failed and st.button(
-            "Добавить ошибки в CRM",
-            width="stretch",
-            key="drawing_to_crm",
-        ):
-            added = 0
-            for finding in analysis["findings"]:
-                if finding["severity"] not in {"error", "warning"}:
-                    continue
-                if add_task(
-                    title=f"Чертёж: {finding['title']}",
-                    owner="Архитектор",
-                    module="AI Drawing Checker",
-                    priority="Высокий" if finding["severity"] == "error" else "Средний",
-                    due_days=3 if finding["severity"] == "error" else 7,
-                    source="AI Drawing Checker",
-                ):
-                    added += 1
-            st.toast(f"Добавлено задач: {added}" if added else "Задачи уже существуют.")
+        crm_findings = drawing_crm_candidates(analysis["findings"])
+        if not analysis_failed and crm_findings:
+            error_count = sum(
+                1 for finding in crm_findings if finding["severity"] == "error"
+            )
+            warning_count = len(crm_findings) - error_count
+            with st.expander("Передать замечания в CRM", expanded=False):
+                st.caption(
+                    f"К отправке: {len(crm_findings)}. "
+                    f"Ошибок: {error_count}, предупреждений: {warning_count}."
+                )
+                with st.form("drawing_to_crm_form"):
+                    owner_choice = st.selectbox(
+                        "Кому назначить",
+                        DRAWING_CRM_OWNERS,
+                        key="drawing_crm_owner",
+                    )
+                    custom_owner = ""
+                    if owner_choice == "Другое":
+                        custom_owner = st.text_input(
+                            "Свой ответственный",
+                            placeholder="Например: BIM-координатор",
+                            key="drawing_crm_custom_owner",
+                        )
+                    priority_choice = st.selectbox(
+                        "Приоритет",
+                        [DRAWING_CRM_AUTO_PRIORITY, *TASK_PRIORITIES],
+                        key="drawing_crm_priority",
+                        help=(
+                            "«По важности замечания» назначит высокий приоритет ошибкам "
+                            "и средний предупреждениям."
+                        ),
+                    )
+                    default_due_days = 3 if error_count else 7
+                    due_date = st.date_input(
+                        "Срок выполнения",
+                        value=date.today() + timedelta(days=default_due_days),
+                        key="drawing_crm_due_date",
+                    )
+                    st.caption(
+                        "Будут созданы отдельные задачи в CRM с источником "
+                        "«AI Drawing Checker». Одинаковые задачи повторно не добавляются."
+                    )
+                    submitted = st.form_submit_button(
+                        "Отправить в CRM",
+                        type="primary",
+                        width="stretch",
+                    )
+
+                if submitted:
+                    resolved_owner = (
+                        custom_owner.strip()
+                        if owner_choice == "Другое"
+                        else owner_choice
+                    )
+                    if not resolved_owner:
+                        st.error("Укажите ответственного за исправление замечаний.")
+                    else:
+                        due_days = max(0, (due_date - date.today()).days)
+                        added = 0
+                        for finding in crm_findings:
+                            if add_task(
+                                title=f"Чертёж: {finding['title']}",
+                                owner=resolved_owner,
+                                module="AI Drawing Checker",
+                                priority=drawing_crm_priority(
+                                    finding["severity"],
+                                    priority_choice,
+                                ),
+                                due_days=due_days,
+                                source="AI Drawing Checker",
+                            ):
+                                added += 1
+                        if added:
+                            st.success(
+                                f"В CRM отправлено задач: {added}. "
+                                f"Ответственный: {resolved_owner}. "
+                                f"Срок: {due_date.strftime('%d.%m.%Y')}."
+                            )
+                        else:
+                            st.info(
+                                "Эти замечания уже есть в CRM. "
+                                "Повторные задачи не создавались."
+                            )
 
     st.markdown("### Детализированные замечания")
     for finding in analysis["findings"]:
