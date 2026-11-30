@@ -381,6 +381,22 @@ class CrmCoverageTests(unittest.TestCase):
         self.assertEqual(app.russian_day_word(5), "дней")
 
 
+class MentorCoverageTests(unittest.TestCase):
+    def test_score_bands(self) -> None:
+        self.assertEqual(app.mentor_score_band(49)["label"], "Требует доработки")
+        self.assertEqual(app.mentor_score_band(50)["label"], "Рабочая основа")
+        self.assertEqual(app.mentor_score_band(70)["label"], "Хорошая готовность")
+        self.assertEqual(app.mentor_score_band(85)["label"], "Высокая готовность")
+
+    def test_action_plan_is_deduplicated_and_limited(self) -> None:
+        result = {
+            "next_steps": ["Шаг A", "Шаг B", "Шаг C"],
+            "weaknesses": ["шаг a", "Слабость D"],
+        }
+        self.assertEqual(app.mentor_action_plan(result), ["Шаг A", "Шаг B", "Шаг C"])
+        self.assertEqual(app.mentor_action_plan(result, limit=2), ["Шаг A", "Шаг B"])
+
+
 class DrawingCoverageTests(unittest.TestCase):
     def test_default_scopes(self) -> None:
         norms = app.parse_drawing_norms("СП РК | 2.1 | Требование")
