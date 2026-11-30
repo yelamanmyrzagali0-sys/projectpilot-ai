@@ -1592,6 +1592,7 @@ def initialize_state() -> None:
         },
         "mentor_result": None,
         "mentor_error": "",
+        "mentor_mode": "",
         "tasks": starter_tasks(),
         "task_counter": 6,
         "knowledge_docs": starter_knowledge(),
@@ -1830,6 +1831,67 @@ MENTOR_CRITERIA = {
     "measurability": "Измеримость",
     "demo": "Демонстрационность",
 }
+MENTOR_CRITERIA_HELP = {
+    "problem": "Насколько конкретна проблема и понятно, что именно вы улучшаете.",
+    "audience": "Насколько точно определён пользователь, для которого создаётся продукт.",
+    "ai_value": "Почему задачу действительно нужно решать с помощью ИИ.",
+    "feasibility": "Можно ли реализовать выбранный MVP силами команды и в заданные сроки.",
+    "measurability": "Есть ли числа, по которым до и после можно доказать пользу.",
+    "demo": "Можно ли показать полный сценарий на защите за 2–3 минуты.",
+}
+
+
+def mentor_score_band(score: int) -> dict[str, str]:
+    if score < 50:
+        return {
+            "label": "Требует доработки",
+            "description": (
+                "Основа идеи есть, но пока не хватает конкретики. Сначала уточните "
+                "пользователя, проблему, измеримый результат и границы MVP."
+            ),
+        }
+    if score < 70:
+        return {
+            "label": "Рабочая основа",
+            "description": (
+                "Идея понятна и реализуема, но некоторые решения пока основаны на "
+                "предположениях. Сфокусируйтесь на метрике и проверке с пользователями."
+            ),
+        }
+    if score < 85:
+        return {
+            "label": "Хорошая готовность",
+            "description": (
+                "Продуктовая логика в основном сформирована. Перед защитой проверьте "
+                "сценарий демонстрации и зафиксируйте измеримый эффект."
+            ),
+        }
+    return {
+        "label": "Высокая готовность",
+        "description": (
+            "Идея хорошо описана. Теперь важны реальные тесты, подтверждённые метрики "
+            "и стабильная демонстрация полного сценария."
+        ),
+    }
+
+
+def mentor_action_plan(result: dict[str, Any], limit: int = 3) -> list[str]:
+    candidates = [
+        str(item).strip()
+        for item in [*result.get("next_steps", []), *result.get("weaknesses", [])]
+        if str(item).strip()
+    ]
+    unique: list[str] = []
+    seen: set[str] = set()
+    for item in candidates:
+        normalized = item.casefold()
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        unique.append(item)
+        if len(unique) >= limit:
+            break
+    return unique
 
 
 def heuristic_project_review(profile: dict[str, str]) -> dict[str, Any]:
@@ -1976,23 +2038,54 @@ def normalize_mentor_result(
 def render_mentor_module(config: LLMConfig) -> None:
     st.markdown("## ИИ-ментор и аналитик проектов")
     st.markdown(
-        '<p class="section-intro">Проверьте продуктовую логику до реализации: '
-        "ментор оценит проблему, аудиторию, пользу ИИ и реализуемость MVP.</p>",
+        '<p class="section-intro">Это быстрый продуктовый чек-лист. Он помогает понять, '
+        "кому нужен продукт, какую проблему он решает, хватает ли данных для защиты "
+        "и что исправить в первую очередь.</p>",
         unsafe_allow_html=True,
     )
+    st.info(
+        "Сейчас в форме заполнен демонстрационный проект **NormaCheck AI**. "
+        "Это не результаты ваших документов и не оценка университета. Замените поля "
+        "данными своего проекта и нажмите «Оценить проект»."
+    )
+    with st.expander("Как читать эту вкладку", expanded=False):
+        st.markdown(
+            """
+            **Ментор не принимает финального решения.** Он проверяет только то, что
+            вы ввели в форму, и показывает сильные места, риски и следующие действия.
+
+            - `0–49` — идею нужно конкретизировать;
+            - `50–69` — рабочая основа, но есть продуктовые пробелы;
+            - `70–84` — хорошая готовность к дальнейшей разработке;
+            - `85–100` — сильная логика, можно переходить к проверке на пользователях.
+
+            Быстрая оценка работает без языковой модели и не нагружает ноутбук.
+            Дополнительный анализ моделью включайте только при необходимости.
+            """
+        )
+        criterion_rows = [
+            {"Критерий": label, "Что проверяется": MENTOR_CRITERIA_HELP[key]}
+            for key, label in MENTOR_CRITERIA.items()
+        ]
+        st.dataframe(pd.DataFrame(criterion_rows), hide_index=True, width="stretch")
     profile = st.session_state.project_profile
 
     with st.form("project_review_form"):
         col_a, col_b = st.columns(2)
         with col_a:
-            name = st.text_input("Название проекта", value=profile.get("name", ""))
+            name = st.text_input(
+                "Название проекта",
+                value=profile.get("name", ""),
+                help="Это просто название идеи или MVP; его можно изменить.",
+            )
             audience = st.text_area(
                 "Целевая аудитория",
                 value=profile.get("audience", ""),
                 height=105,
+                help="Укажите конкретных пользователей, а не «все люди».",
             )
             stage = st.selectbox(
-                "Стадия",
+                "Стадия проекта",
                 ["Идея", "MVP", "Тестирование", "Готов к защите"],
                 index=(
                     ["Идея", "MVP", "Тестирование", "Готов к защите"].index(
@@ -2008,19 +2101,35 @@ def render_mentor_module(config: LLMConfig) -> None:
                 "Цель и измеримый эффект",
                 value=profile.get("goal", ""),
                 height=105,
+                help="Например: сократить проверку с 60 до 20 минут.",
             )
             constraints = st.text_area(
                 "Ограничения",
                 value=profile.get("constraints", ""),
                 height=105,
+                help="Сроки, состав команды, бюджет и технические ограничения.",
             )
         functions = st.text_area(
             "Функции MVP — по одной на строку",
             value=profile.get("functions", ""),
             height=150,
         )
+        use_model = st.checkbox(
+            "Дополнить оценку языковой моделью",
+            value=config.mode == RUNTIME_MODE_CLOUD and llm_ready(config),
+            disabled=not llm_ready(config),
+            help=(
+                "Быстрая оценка по правилам выполняется сразу. Модель может дать "
+                "более подробный текст, но локальный запуск способен занять время."
+            ),
+        )
+        if config.mode == RUNTIME_MODE_LOCAL and llm_ready(config):
+            st.caption(
+                "Для быстрой работы оставьте модель выключенной. Локальная vision-модель "
+                "может загружать ноутбук и выполняться дольше."
+            )
         submitted = st.form_submit_button(
-            "Оценить проект",
+            "Получить оценку проекта",
             type="primary",
             width="stretch",
         )
@@ -2042,13 +2151,16 @@ def render_mentor_module(config: LLMConfig) -> None:
                 f"Комплектность: {st.session_state.doc_analysis.get('completeness_score', 0)}; "
                 f"рисков: {len(st.session_state.doc_analysis.get('risks', []))}."
             )
-        if not llm_ready(config):
+        if not use_model:
             st.session_state.mentor_result = fallback
-            st.session_state.mentor_error = (
-                "Модель не настроена — показана экспертная оценка по встроенным правилам."
-            )
+            st.session_state.mentor_error = ""
+            st.session_state.mentor_mode = "Быстрая оценка по правилам"
+        elif not llm_ready(config):
+            st.session_state.mentor_result = fallback
+            st.session_state.mentor_error = "Языковая модель не настроена."
+            st.session_state.mentor_mode = "Быстрая оценка по правилам"
         else:
-            with st.spinner("Ментор анализирует продуктовую логику…"):
+            with st.spinner("Ментор дополняет быструю оценку анализом модели…"):
                 try:
                     raw = call_llm(
                         project_prompt(new_profile, doc_summary),
@@ -2065,36 +2177,54 @@ def render_mentor_module(config: LLMConfig) -> None:
                         parsed = fallback
                     st.session_state.mentor_result = normalize_mentor_result(parsed, fallback)
                     st.session_state.mentor_error = ""
+                    st.session_state.mentor_mode = "Оценка по правилам + анализ модели"
                 except LLMError as exc:
                     st.session_state.mentor_result = fallback
                     st.session_state.mentor_error = str(exc)
+                    st.session_state.mentor_mode = "Быстрая оценка после ошибки модели"
 
     result = st.session_state.mentor_result
     if not result:
-        st.info("Заполните форму и нажмите «Оценить проект».")
+        st.info("Заполните форму и нажмите «Получить оценку проекта».")
         return
 
     if st.session_state.mentor_error:
         st.warning(st.session_state.mentor_error)
+    if st.session_state.mentor_mode:
+        st.caption(f"Источник результата: {st.session_state.mentor_mode}.")
     st.divider()
+    score = max(0, min(100, int(result.get("overall_score", 0))))
+    band = mentor_score_band(score)
     score_col, verdict_col = st.columns([1, 3])
     with score_col:
-        st.metric("Готовность идеи", f"{result.get('overall_score', 0)}/100")
+        st.metric("Готовность идеи", f"{score}/100")
+        st.caption(band["label"])
     with verdict_col:
-        st.markdown("### Вывод ментора")
-        st.write(result.get("verdict", ""))
+        st.markdown("### Итоговый вывод")
+        st.write(result.get("verdict", "Краткий вывод не сформирован."))
         st.progress(
-            max(0, min(100, int(result.get("overall_score", 0)))) / 100,
+            score / 100,
             text="Интегральная оценка",
         )
+    st.info(f"**Что означает {score}/100:** {band['description']}")
 
     scores = result.get("scores", {})
     score_columns = st.columns(3)
     for index, (key, label) in enumerate(MENTOR_CRITERIA.items()):
         value = int(scores.get(key, 0))
         with score_columns[index % 3]:
-            st.metric(label, f"{value}/10")
+            st.metric(label, f"{value}/10", help=MENTOR_CRITERIA_HELP[key])
             st.progress(value / 10)
+
+    action_plan = mentor_action_plan(result)
+    if action_plan:
+        st.markdown("### Что сделать в первую очередь")
+        for index, item in enumerate(action_plan, start=1):
+            st.markdown(f"**{index}.** {item}")
+        st.caption(
+            "Это рекомендации по текущему описанию проекта, а не окончательная "
+            "оценка преподавателя или заказчика."
+        )
 
     strength_col, weakness_col = st.columns(2)
     with strength_col:
@@ -2117,9 +2247,6 @@ def render_mentor_module(config: LLMConfig) -> None:
             else:
                 st.markdown(f"- {risk}")
 
-    st.markdown("### Следующие шаги")
-    for item in result.get("next_steps", []):
-        st.markdown(f"- {item}")
     if result.get("experiment"):
         st.info(f"Проверочный эксперимент: {result['experiment']}")
 
