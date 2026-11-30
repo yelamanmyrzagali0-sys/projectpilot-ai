@@ -154,6 +154,21 @@ class MentorAndCrmTests(unittest.TestCase):
         self.assertEqual(done, 0)
         self.assertEqual(overdue, 1)
 
+    def test_assistant_can_mark_one_task_done(self) -> None:
+        tasks = [
+            {"id": "T-001", "title": "Первая", "status": "В работе"},
+            {"id": "T-002", "title": "Вторая", "status": "Бэклог"},
+        ]
+        updated = app.set_task_status(tasks, "T-001", "Готово")
+        self.assertEqual(updated[0]["status"], "Готово")
+        self.assertEqual(updated[1]["status"], "Бэклог")
+        self.assertEqual(tasks[0]["status"], "В работе")
+
+    def test_assistant_ignores_unknown_task_and_status(self) -> None:
+        tasks = [{"id": "T-001", "title": "Первая", "status": "В работе"}]
+        self.assertEqual(app.set_task_status(tasks, "T-999", "Готово")[0]["status"], "В работе")
+        self.assertEqual(app.set_task_status(tasks, "T-001", "Неизвестно")[0]["status"], "В работе")
+
 
 class DrawingLogicTests(unittest.TestCase):
     def test_parse_drawing_norms(self) -> None:

@@ -662,7 +662,7 @@ def render_sidebar() -> LLMConfig:
             """
             <div class="brand-card">
                 <strong>ProjectPilot AI</strong>
-                <span>Документы · чертежи · ментор · знания · задачи</span>
+                <span>Документы · чертежи · ИИ-помощник · задачи</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -800,9 +800,9 @@ def render_header() -> None:
             <div class="hero-kicker">AI project operating system</div>
             <h1>ProjectPilot AI</h1>
             <p>
-                Единое пространство для аудита документов, развития идеи,
-                графической проверки чертежей, поиска ответов в базе знаний
-                и управления готовностью MVP.
+                Три рабочих пространства для документов, чертежей и задач,
+                а также единый ИИ-помощник для ответов на вопросы, оценки
+                проектной идеи и завершения задач.
             </p>
         </div>
         """,
@@ -1443,6 +1443,20 @@ def add_task(
     return True
 
 
+def set_task_status(
+    tasks: list[dict[str, Any]],
+    task_id: str,
+    status: str,
+) -> list[dict[str, Any]]:
+    """Return a new task list with one task status updated."""
+    if status not in TASK_STATUSES:
+        return [dict(task) for task in tasks]
+    return [
+        {**task, "status": status} if task.get("id") == task_id else dict(task)
+        for task in tasks
+    ]
+
+
 def starter_tasks() -> list[dict[str, Any]]:
     today = date.today()
     rows = [
@@ -1457,7 +1471,7 @@ def starter_tasks() -> list[dict[str, Any]]:
         (
             "Собрать корпус документов и тестовые сценарии",
             "ИИ-инженер",
-            "ИИ",
+            "ИИ-помощник",
             "В работе",
             "Критический",
             4,
@@ -2036,7 +2050,7 @@ def normalize_mentor_result(
 
 
 def render_mentor_module(config: LLMConfig) -> None:
-    st.markdown("## ИИ-ментор и аналитик проектов")
+    st.markdown("### Оценка проекта")
     st.markdown(
         '<p class="section-intro">Это быстрый продуктовый чек-лист. Он помогает понять, '
         "кому нужен продукт, какую проблему он решает, хватает ли данных для защиты "
@@ -2260,10 +2274,10 @@ def render_mentor_module(config: LLMConfig) -> None:
             if add_task(
                 title=str(item),
                 owner="Руководитель",
-                module="Ментор",
+                module="ИИ-помощник",
                 priority="Высокий",
                 due_days=5,
-                source="ИИ-ментор",
+                source="Оценка проекта",
             ):
                 added += 1
         st.toast(f"Добавлено задач: {added}" if added else "Новые задачи не появились.")
@@ -2412,7 +2426,7 @@ def student_prompt(question: str, sources: list[dict[str, Any]]) -> str:
 
 
 def render_student_module(config: LLMConfig) -> None:
-    st.markdown("## Студенческий ассистент")
+    st.markdown("### Ответы по базе знаний")
     st.markdown(
         '<p class="section-intro">Чат отвечает по вашей базе знаний и честно сообщает, '
         "если официальный источник ещё не загружен.</p>",
@@ -2578,6 +2592,99 @@ def render_student_module(config: LLMConfig) -> None:
             st.rerun()
 
 
+def render_assistant_task_closer() -> None:
+    st.markdown("### Завершение задачи")
+    st.caption(
+        "Выберите задачу из CRM, проверьте её результат и отметьте выполнение. "
+        "Статус изменится на «Готово» после вашего подтверждения."
+    )
+    open_tasks = [
+        task for task in st.session_state.tasks if task.get("status") != "Готово"
+    ]
+    if not open_tasks:
+        st.success("Все задачи уже завершены.")
+        return
+
+    open_tasks.sort(
+        key=lambda task: (
+            task_urgency(task)["rank"],
+            str(task.get("due_date", "")),
+            -PRIORITY_WEIGHTS.get(task.get("priority", "Средний"), 1.5),
+        )
+    )
+    selected_id = st.selectbox(
+        "Какую задачу нужно закрыть?",
+        options=[task["id"] for task in open_tasks],
+        format_func=lambda task_id: next(
+            (
+                f"{task['id']} · {task['title']} · {task_urgency(task)['label']}"
+                for task in open_tasks
+                if task["id"] == task_id
+            ),
+            task_id,
+        ),
+        key="assistant_task_to_close",
+    )
+    selected_task = next(task for task in open_tasks if task["id"] == selected_id)
+    urgency = task_urgency(selected_task)
+
+    info_col, owner_col, due_col = st.columns(3)
+    info_col.metric("Приоритет", selected_task.get("priority", "Средний"))
+    owner_col.metric("Ответственный", selected_task.get("owner", "Команда"))
+    due_col.metric("Срочность", urgency["label"])
+    st.write(selected_task.get("title", "Задача"))
+    st.caption(
+        f"Модуль: {selected_task.get('module', 'Общая работа')} · "
+        f"Статус: {selected_task.get('status', 'Бэклог')} · "
+        f"Срок: {selected_task.get('due_date', 'не указан')}"
+    )
+
+    confirmed = st.checkbox(
+        "Я проверил результат и подтверждаю завершение задачи",
+        key="assistant_task_close_confirmed",
+    )
+    with st.form("assistant_close_task_form"):
+        submitted = st.form_submit_button(
+            "Отметить задачу выполненной",
+            type="primary",
+            width="stretch",
+            disabled=not confirmed,
+        )
+    if submitted:
+        st.session_state.tasks = set_task_status(
+            st.session_state.tasks,
+            selected_task["id"],
+            "Готово",
+        )
+        st.toast(f"Задача {selected_task['id']} завершена.")
+        st.rerun()
+
+
+def render_ai_assistant_module(config: LLMConfig) -> None:
+    st.markdown("## ИИ-помощник")
+    st.markdown(
+        '<p class="section-intro">Единая точка входа для вопросов по источникам, '
+        "продуктовой оценки проекта и завершения задач. Выберите нужное действие.</p>",
+        unsafe_allow_html=True,
+    )
+    default_mode = "Ответить на вопрос"
+    assistant_mode = st.segmented_control(
+        "Что должен сделать помощник?",
+        options=["Ответить на вопрос", "Оценить проект", "Завершить задачу"],
+        default=default_mode,
+        selection_mode="single",
+        key="ai_assistant_mode",
+    ) or default_mode
+    st.divider()
+
+    if assistant_mode == "Оценить проект":
+        render_mentor_module(config)
+    elif assistant_mode == "Завершить задачу":
+        render_assistant_task_closer()
+    else:
+        render_student_module(config)
+
+
 def task_dataframe(tasks: list[dict[str, Any]]) -> pd.DataFrame:
     columns = [
         "ID",
@@ -2733,7 +2840,10 @@ def render_kanban(tasks: list[dict[str, Any]]) -> None:
                         "Статус",
                         TASK_STATUSES,
                         index=TASK_STATUSES.index(task.get("status", "Бэклог")),
-                        key=f"kanban_status_{task['id']}",
+                        key=(
+                            f"kanban_status_{task['id']}_"
+                            f"{TASK_STATUSES.index(task.get('status', 'Бэклог'))}"
+                        ),
                         label_visibility="collapsed",
                     )
                     if new_status != task.get("status"):
@@ -2823,7 +2933,7 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
 def render_crm_module() -> None:
     st.markdown("## Бизнес-автоматизация и CRM")
     st.markdown(
-        '<p class="section-intro">Задачи из аудита и рекомендаций ментора попадают '
+        '<p class="section-intro">Задачи из аудита и рекомендаций ИИ-помощника попадают '
         "в единый план. Цвет карточки показывает срочность по сроку, а готовность "
         "рассчитывается с учётом статуса и приоритета.</p>",
         unsafe_allow_html=True,
@@ -2868,7 +2978,15 @@ def render_crm_module() -> None:
             with col_2:
                 new_module = st.selectbox(
                     "Модуль",
-                    ["Общая работа", "Документы", "ИИ", "Интерфейс", "Тестирование", "Защита"],
+                    [
+                        "Общая работа",
+                        "Документы",
+                        "Проверка чертежей",
+                        "ИИ-помощник",
+                        "Интерфейс",
+                        "Тестирование",
+                        "Защита",
+                    ],
                 )
                 new_status = st.selectbox("Статус", TASK_STATUSES)
             with col_3:
@@ -3977,7 +4095,7 @@ def drawing_crm_priority(severity: str, selected_priority: str) -> str:
 
 
 def render_drawing_module(config: LLMConfig) -> None:
-    st.markdown("## Архитектурный AI Drawing Checker")
+    st.markdown("## Проверка архитектурного чертежа")
     st.markdown(
         '<p class="section-intro">Загрузите план, выберите тип проверки и получите '
         "нормативные замечания с цветовой локализацией непосредственно на чертеже.</p>",
@@ -4253,7 +4371,7 @@ def render_drawing_module(config: LLMConfig) -> None:
                             if add_task(
                                 title=f"Чертёж: {finding['title']}",
                                 owner=resolved_owner,
-                                module="AI Drawing Checker",
+                                module="Проверка чертежей",
                                 priority=drawing_crm_priority(
                                     finding["severity"],
                                     priority_choice,
@@ -4344,7 +4462,7 @@ def render_overview(config: LLMConfig) -> None:
         if config.mode == "local"
         else f"{config.provider} · {'настроен' if llm_ready(config) else 'нет ключа'}"
     )
-    columns = st.columns(5)
+    columns = st.columns(4)
     columns[0].metric(
         "Готовность MVP",
         f"{readiness:.0f}%",
@@ -4355,14 +4473,16 @@ def render_overview(config: LLMConfig) -> None:
         f"{doc_score}/100" if doc_score is not None else "Не запущен",
     )
     columns[2].metric(
-        "Оценка ментора",
-        f"{mentor_score}/100" if mentor_score is not None else "Не запущен",
-    )
-    columns[3].metric(
         "Проверка чертежа",
         f"{drawing_score}/100" if drawing_score is not None else "Не запущен",
     )
-    columns[4].metric("ИИ-провайдер", config.provider, help=provider_status)
+    columns[3].metric(
+        "ИИ-помощник",
+        f"Ментор: {mentor_score}/100"
+        if mentor_score is not None
+        else f"{len(st.session_state.knowledge_docs)} источника",
+        help=provider_status,
+    )
 
 
 def main() -> None:
@@ -4374,7 +4494,7 @@ def main() -> None:
         menu_items={
             "About": (
                 "ProjectPilot AI — учебный MVP для аудита документов и чертежей, "
-                "развития идей, работы с базой знаний и управления проектом."
+                "ИИ-помощи и управления задачами."
             )
         },
     )
@@ -4387,10 +4507,9 @@ def main() -> None:
     tabs = st.tabs(
         [
             "📂 Документы",
-            "📐 AI Drawing Checker",
-            "💡 ИИ-ментор",
-            "🎓 База знаний",
+            "📐 Проверка чертежей",
             "🏢 CRM и задачи",
+            "🤖 ИИ-помощник",
         ]
     )
     with tabs[0]:
@@ -4398,11 +4517,9 @@ def main() -> None:
     with tabs[1]:
         render_drawing_module(config)
     with tabs[2]:
-        render_mentor_module(config)
-    with tabs[3]:
-        render_student_module(config)
-    with tabs[4]:
         render_crm_module()
+    with tabs[3]:
+        render_ai_assistant_module(config)
 
     with overview_placeholder.container():
         render_overview(config)
