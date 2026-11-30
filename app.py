@@ -321,6 +321,60 @@ def inject_styles() -> None:
             font-size: 0.79rem;
             line-height: 1.35;
         }
+        .task-urgency {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.2rem;
+            margin: 0 0 0.55rem;
+            padding: 0.18rem 0.52rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 750;
+            letter-spacing: 0.02em;
+        }
+        .task-urgency.overdue {
+            color: #922d42;
+            background: #fde7eb;
+            border: 1px solid #efb5c0;
+        }
+        .task-urgency.today,
+        .task-urgency.urgent {
+            color: #9a5a00;
+            background: #fff1d7;
+            border: 1px solid #efc77f;
+        }
+        .task-urgency.soon {
+            color: #6b6411;
+            background: #f7f2c9;
+            border: 1px solid #ddd58b;
+        }
+        .task-urgency.planned {
+            color: #176b87;
+            background: #e7f4f8;
+            border: 1px solid #b8dce7;
+        }
+        .task-urgency.done {
+            color: #087657;
+            background: #e3f5ee;
+            border: 1px solid #a8d9c8;
+        }
+        .task-urgency.unknown {
+            color: #637083;
+            background: #eef1f5;
+            border: 1px solid #d4dbe4;
+        }
+        .task-urgency-line {
+            height: 4px;
+            margin: -0.2rem 0 0.7rem;
+            border-radius: 999px;
+        }
+        .task-urgency-line.overdue { background: #d9485f; }
+        .task-urgency-line.today,
+        .task-urgency-line.urgent { background: #e79a22; }
+        .task-urgency-line.soon { background: #c8b832; }
+        .task-urgency-line.planned { background: #3b9fbc; }
+        .task-urgency-line.done { background: #1d9a77; }
+        .task-urgency-line.unknown { background: #a7b1bf; }
         .source-tag {
             display: inline-block;
             margin: 0.12rem 0.18rem 0.12rem 0;
@@ -2406,11 +2460,13 @@ def task_dataframe(tasks: list[dict[str, Any]]) -> pd.DataFrame:
         "Статус",
         "Приоритет",
         "Срок",
+        "Срочность",
         "Оценка, ч",
         "Источник",
     ]
     rows = []
     for task in tasks:
+        urgency = task_urgency(task)
         rows.append(
             {
                 "ID": task["id"],
@@ -2422,11 +2478,69 @@ def task_dataframe(tasks: list[dict[str, Any]]) -> pd.DataFrame:
                 "Срок": pd.to_datetime(task.get("due_date")).date()
                 if task.get("due_date")
                 else date.today(),
+                "Срочность": urgency["label"],
                 "Оценка, ч": float(task.get("estimate_hours", 2.0)),
                 "Источник": task.get("source", "Вручную"),
             }
         )
     return pd.DataFrame(rows, columns=columns)
+
+
+URGENCY_ORDER = {
+    "overdue": 0,
+    "today": 1,
+    "urgent": 2,
+    "soon": 3,
+    "planned": 4,
+    "unknown": 5,
+    "done": 6,
+}
+
+
+def russian_day_word(value: int) -> str:
+    value = abs(value)
+    if value % 10 == 1 and value % 100 != 11:
+        return "день"
+    if value % 10 in {2, 3, 4} and value % 100 not in {12, 13, 14}:
+        return "дня"
+    return "дней"
+
+
+def task_urgency(task: dict[str, Any]) -> dict[str, Any]:
+    """Return a stable visual urgency level based on the task due date."""
+    if task.get("status") == "Готово":
+        return {"level": "done", "label": "Готово", "days": None, "rank": 6}
+    try:
+        due_date = date.fromisoformat(str(task.get("due_date", "")))
+    except (TypeError, ValueError):
+        return {"level": "unknown", "label": "Без корректного срока", "days": None, "rank": 5}
+
+    days = (due_date - date.today()).days
+    if days < 0:
+        elapsed = abs(days)
+        label = f"Просрочено на {elapsed} {russian_day_word(elapsed)}"
+        level = "overdue"
+    elif days == 0:
+        label = "Срок сегодня"
+        level = "today"
+    elif days <= 3:
+        label = f"Срочно · {days} {russian_day_word(days)}"
+        level = "urgent"
+    elif days <= 7:
+        label = f"Скоро · {days} {russian_day_word(days)}"
+        level = "soon"
+    else:
+        label = f"В запасе · {days} {russian_day_word(days)}"
+        level = "planned"
+    return {"level": level, "label": label, "days": days, "rank": URGENCY_ORDER[level]}
+
+
+def urgency_counts(tasks: list[dict[str, Any]]) -> dict[str, int]:
+    counts = {level: 0 for level in URGENCY_ORDER}
+    for task in tasks:
+        level = task_urgency(task)["level"]
+        counts[level] += 1
+    return counts
 
 
 def readiness_metrics(tasks: list[dict[str, Any]]) -> tuple[float, int, int]:
@@ -2459,11 +2573,24 @@ def render_kanban(tasks: list[dict[str, Any]]) -> None:
                 f'<div class="kanban-title">{status} · {count}</div>',
                 unsafe_allow_html=True,
             )
-            column_tasks = [task for task in tasks if task.get("status") == status]
+            column_tasks = sorted(
+                [task for task in tasks if task.get("status") == status],
+                key=lambda task: task_urgency(task)["rank"],
+            )
             if not column_tasks:
                 st.caption("Нет задач")
             for task in column_tasks:
+                urgency = task_urgency(task)
                 with st.container(border=True):
+                    st.markdown(
+                        f'<div class="task-urgency-line {urgency["level"]}"></div>',
+                        unsafe_allow_html=True,
+                    )
+                    st.markdown(
+                        f'<span class="task-urgency {urgency["level"]}">'
+                        f'{html.escape(str(urgency["label"]))}</span>',
+                        unsafe_allow_html=True,
+                    )
                     st.markdown(f"**{task['title']}**")
                     st.markdown(
                         f"""
@@ -2511,6 +2638,11 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
                 required=True,
             ),
             "Срок": st.column_config.DateColumn("Срок", format="DD.MM.YYYY"),
+            "Срочность": st.column_config.TextColumn(
+                "Срочность",
+                disabled=True,
+                width="medium",
+            ),
             "Оценка, ч": st.column_config.NumberColumn(
                 "Оценка, ч",
                 min_value=0.0,
@@ -2565,17 +2697,39 @@ def render_crm_module() -> None:
     st.markdown("## Бизнес-автоматизация и CRM")
     st.markdown(
         '<p class="section-intro">Задачи из аудита и рекомендаций ментора попадают '
-        "в единый план. Готовность рассчитывается с учётом статуса и приоритета.</p>",
+        "в единый план. Цвет карточки показывает срочность по сроку, а готовность "
+        "рассчитывается с учётом статуса и приоритета.</p>",
         unsafe_allow_html=True,
     )
 
     tasks = st.session_state.tasks
     readiness, done, overdue = readiness_metrics(tasks)
-    metric_cols = st.columns(4)
+    urgency = urgency_counts(tasks)
+    urgent_count = urgency["overdue"] + urgency["today"] + urgency["urgent"]
+    metric_cols = st.columns(5)
     metric_cols[0].metric("Готовность MVP", f"{readiness:.0f}%")
     metric_cols[1].metric("Всего задач", len(tasks))
-    metric_cols[2].metric("Завершено", done)
-    metric_cols[3].metric("Просрочено", overdue)
+    metric_cols[2].metric(
+        "Срочно · до 3 дней",
+        urgent_count,
+        f"{urgency['today']} сегодня" if urgency["today"] else "сегодня нет",
+        delta_color="inverse",
+    )
+    metric_cols[3].metric("Завершено", done)
+    metric_cols[4].metric("Просрочено", overdue)
+    st.markdown(
+        f"""
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin:0.15rem 0 0.9rem;">
+            <span class="task-urgency overdue">Просрочено · {urgency['overdue']}</span>
+            <span class="task-urgency today">Сегодня · {urgency['today']}</span>
+            <span class="task-urgency urgent">1–3 дня · {urgency['urgent']}</span>
+            <span class="task-urgency soon">4–7 дней · {urgency['soon']}</span>
+            <span class="task-urgency planned">Позже · {urgency['planned']}</span>
+            <span class="task-urgency done">Готово · {urgency['done']}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.progress(readiness / 100, text="Взвешенный прогресс проекта")
 
     with st.expander("Добавить задачу", expanded=False):
@@ -2684,7 +2838,7 @@ def render_crm_module() -> None:
     with st.expander("Структура учёта задач"):
         st.code(
             "ID | Задача | Ответственный | Модуль | Статус | Приоритет | "
-            "Срок | Оценка, ч | Источник",
+            "Срок | Срочность | Оценка, ч | Источник",
             language="text",
         )
         st.caption(

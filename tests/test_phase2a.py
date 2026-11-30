@@ -341,6 +341,45 @@ class CrmCoverageTests(unittest.TestCase):
         _, _, overdue = app.readiness_metrics(tasks)
         self.assertEqual(overdue, 0)
 
+    def test_task_urgency_levels(self) -> None:
+        cases = [
+            (-1, "overdue", "Просрочено"),
+            (0, "today", "сегодня"),
+            (2, "urgent", "Срочно"),
+            (5, "soon", "Скоро"),
+            (10, "planned", "В запасе"),
+        ]
+        for offset, level, label in cases:
+            task = {
+                "status": "В работе",
+                "due_date": (date.today() + timedelta(days=offset)).isoformat(),
+            }
+            with self.subTest(offset=offset):
+                result = app.task_urgency(task)
+                self.assertEqual(result["level"], level)
+                self.assertIn(label.lower(), result["label"].lower())
+
+    def test_completed_and_invalid_dates_have_neutral_urgency(self) -> None:
+        self.assertEqual(app.task_urgency({"status": "Готово"})["level"], "done")
+        self.assertEqual(
+            app.task_urgency({"status": "Бэклог", "due_date": "bad"})["level"],
+            "unknown",
+        )
+
+    def test_urgency_counts_and_russian_days(self) -> None:
+        tasks = [
+            {"status": "В работе", "due_date": (date.today() - timedelta(days=1)).isoformat()},
+            {"status": "В работе", "due_date": date.today().isoformat()},
+            {"status": "Готово", "due_date": date.today().isoformat()},
+        ]
+        counts = app.urgency_counts(tasks)
+        self.assertEqual(counts["overdue"], 1)
+        self.assertEqual(counts["today"], 1)
+        self.assertEqual(counts["done"], 1)
+        self.assertEqual(app.russian_day_word(1), "день")
+        self.assertEqual(app.russian_day_word(2), "дня")
+        self.assertEqual(app.russian_day_word(5), "дней")
+
 
 class DrawingCoverageTests(unittest.TestCase):
     def test_default_scopes(self) -> None:
