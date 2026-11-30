@@ -105,6 +105,42 @@ class LLMError(RuntimeError):
     """An error safe to display to the end user."""
 
 
+RUNTIME_MODE_LOCAL = "Локальный (Ollama)"
+RUNTIME_MODE_CLOUD = "Облачный (API Key)"
+CLOUD_PROVIDERS = ("OpenAI", "Anthropic")
+CLOUD_PROVIDER_LABELS = {"OpenAI": "OpenAI", "Anthropic": "Anthropic (Claude)"}
+PROVIDER_KEY_NAMES = {"OpenAI": "OPENAI_API_KEY", "Anthropic": "ANTHROPIC_API_KEY"}
+PROVIDER_MODEL_NAMES = {"OpenAI": "OPENAI_MODEL", "Anthropic": "ANTHROPIC_MODEL"}
+# Model IDs verified against provider documentation on 2026-11-29.
+# Override them with OPENAI_MODEL / ANTHROPIC_MODEL in the environment or Streamlit Secrets.
+DEFAULT_CLOUD_MODELS = {"OpenAI": "gpt-6-luna", "Anthropic": "claude-haiku-5-5"}
+DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434"
+DEFAULT_OLLAMA_MODEL = "qwen2.5vl:3b"
+
+# Claude Opus 4.7+ and the Claude 5.x families reject non-default temperature/top_p/top_k
+# and use adaptive thinking whose tokens count toward max_tokens.
+ANTHROPIC_ADAPTIVE_PREFIXES = (
+    "claude-opus-4-7",
+    "claude-opus-4-8",
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-haiku-5",
+    "claude-fable",
+    "claude-mythos",
+)
+ANTHROPIC_EFFORT_PREFIXES = (
+    "claude-opus-4-7",
+    "claude-opus-4-8",
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-haiku-5",
+)
+ANTHROPIC_LEGACY_PREFIXES = ("claude-3", "claude-opus-4", "claude-sonnet-4", "claude-haiku-4")
+OPENAI_LEGACY_PREFIXES = ("gpt-4", "gpt-3.5", "chatgpt-4o")
+OPENAI_REASONING_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
+REASONING_MIN_TOKENS = 1024
+
+
 def inject_styles() -> None:
     st.markdown(
         """
@@ -379,34 +415,42 @@ def inject_styles() -> None:
     )
 
 
-def get_secret(name: str) -> str:
-    value = os.getenv(name, "")
+def get_config_value(name: str, default: str = "") -> str:
+    """Read a setting from the environment, then Streamlit Secrets, then the default."""
+    if not name:
+        return default
+    value = os.getenv(name, "").strip()
     if value:
-        return value.strip()
+        return value
     try:
-        return str(st.secrets.get(name, "")).strip()
+        secret_value = str(st.secrets.get(name, "") or "").strip()
     except Exception:
-        return ""
+        secret_value = ""
+    return secret_value or default
+
+
+def get_secret(name: str) -> str:
+    return get_config_value(name, "")
 
 
 def secret_available(provider: str) -> bool:
-    names = {
-        "OpenAI": ("OPENAI_API_KEY",),
-        "Anthropic": ("ANTHROPIC_API_KEY",),
-    }
-    return any(bool(get_secret(name)) for name in names.get(provider, ()))
+    key_name = PROVIDER_KEY_NAMES.get(provider, "")
+    return bool(key_name and get_secret(key_name))
 
 
-def llm_config_issue(config: LLMConfig) -> str:
-    """Return a safe, actionable configuration error for the selected provider."""
-    if not config.model.strip():
-        return "Укажите название модели."
-    if config.mode == "local":
-        if not config.endpoint.strip():
-            return "Укажите адрес локального сервера Ollama."
-        return ""
+def default_model_for(provider: str) -> str:
+    """Model shown in the sidebar for a provider before the user edits it."""
+    if provider == "Ollama":
+        return get_config_value("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+    return get_config_value(
+        PROVIDER_MODEL_NAMES.get(provider, ""),
+        DEFAULT_CLOUD_MODELS.get(provider, ""),
+    )
 
-    api_key = config.api_key.strip()
+
+def api_key_issue(api_key: str) -> str:
+    """Validate only the shape of a cloud key. Never returns the key itself."""
+    api_key = api_key.strip()
     if not api_key:
         return (
             "Для облачного режима нужен API-ключ. Добавьте его в Streamlit Secrets "
@@ -427,6 +471,128 @@ def llm_config_issue(config: LLMConfig) -> str:
     return ""
 
 
+def configured_cloud_keys() -> dict[str, str]:
+    return {provider: get_secret(name) for provider, name in PROVIDER_KEY_NAMES.items()}
+
+
+def first_valid_cloud_provider(keys: dict[str, str]) -> str | None:
+    for provider in CLOUD_PROVIDERS:
+        key = keys.get(provider, "")
+        if key and not api_key_issue(key):
+            return provider
+    return None
+
+
+def initial_runtime_defaults(keys: dict[str, str]) -> tuple[str, str]:
+    """Return (runtime mode, provider label) for a fresh session. No network calls."""
+    provider = first_valid_cloud_provider(keys)
+    if provider:
+        return RUNTIME_MODE_CLOUD, CLOUD_PROVIDER_LABELS[provider]
+    return RUNTIME_MODE_LOCAL, CLOUD_PROVIDER_LABELS["OpenAI"]
+
+
+def apply_runtime_defaults(state: Any, keys: dict[str, str]) -> None:
+    """Seed sidebar defaults once; an explicit choice in the session is never overridden."""
+    mode, provider_label = initial_runtime_defaults(keys)
+    if "runtime_mode" not in state:
+        state["runtime_mode"] = mode
+    if "cloud_provider" not in state:
+        state["cloud_provider"] = provider_label
+
+
+def _model_id(model: str) -> str:
+    return model.strip().lower()
+
+
+def anthropic_model_family(model: str) -> str:
+    """"adaptive" (no sampling params), "legacy" (accepts temperature) or "unknown"."""
+    model_id = _model_id(model)
+    if model_id.startswith(ANTHROPIC_ADAPTIVE_PREFIXES):
+        return "adaptive"
+    if model_id.startswith(ANTHROPIC_LEGACY_PREFIXES):
+        return "legacy"
+    return "unknown"
+
+
+def openai_model_family(model: str) -> str:
+    """"reasoning" (no temperature), "legacy" (accepts temperature) or "unknown"."""
+    model_id = _model_id(model)
+    if model_id.startswith(OPENAI_LEGACY_PREFIXES):
+        return "legacy"
+    if model_id.startswith(OPENAI_REASONING_PREFIXES):
+        return "reasoning"
+    return "unknown"
+
+
+def supports_temperature(provider: str, model: str) -> bool:
+    if provider == "Anthropic":
+        return anthropic_model_family(model) == "legacy"
+    if provider == "OpenAI":
+        return openai_model_family(model) == "legacy"
+    return True
+
+
+def build_anthropic_request(
+    model: str,
+    system_prompt: str,
+    messages: list[dict[str, Any]],
+    max_tokens: int,
+    temperature: float,
+    effort: str | None = None,
+) -> dict[str, Any]:
+    """Messages API kwargs compatible with the selected Claude model."""
+    family = anthropic_model_family(model)
+    request: dict[str, Any] = {
+        "model": model,
+        "system": system_prompt,
+        "messages": messages,
+        "max_tokens": max_tokens,
+    }
+    if family == "legacy":
+        request["temperature"] = temperature
+    else:
+        # Omitting sampling parameters is valid for every Claude model.
+        request["max_tokens"] = max(max_tokens, REASONING_MIN_TOKENS)
+        if effort and _model_id(model).startswith(ANTHROPIC_EFFORT_PREFIXES):
+            request["output_config"] = {"effort": effort}
+    return request
+
+
+def build_openai_request(
+    model: str,
+    messages: list[dict[str, Any]],
+    max_tokens: int,
+    temperature: float,
+    json_mode: bool = False,
+    effort: str | None = None,
+) -> dict[str, Any]:
+    """Chat Completions kwargs compatible with the selected OpenAI model."""
+    family = openai_model_family(model)
+    request: dict[str, Any] = {"model": model, "messages": messages}
+    if family == "legacy":
+        request["temperature"] = temperature
+        request["max_tokens"] = max_tokens
+    else:
+        request["max_completion_tokens"] = max(max_tokens, REASONING_MIN_TOKENS)
+        if effort and family == "reasoning":
+            request["reasoning_effort"] = effort
+    if json_mode:
+        request["response_format"] = {"type": "json_object"}
+    return request
+
+
+def llm_config_issue(config: LLMConfig) -> str:
+    """Return a safe, actionable configuration error for the selected provider."""
+    if not config.model.strip():
+        return "Укажите название модели."
+    if config.mode == "local":
+        if not config.endpoint.strip():
+            return "Укажите адрес локального сервера Ollama."
+        return ""
+
+    return api_key_issue(config.api_key)
+
+
 def render_sidebar() -> LLMConfig:
     with st.sidebar:
         st.markdown(
@@ -440,9 +606,10 @@ def render_sidebar() -> LLMConfig:
         )
 
         st.markdown("#### Модель и подключение")
+        apply_runtime_defaults(st.session_state, configured_cloud_keys())
         mode = st.radio(
             "Режим работы",
-            ["Локальный (Ollama)", "Облачный (API Key)"],
+            [RUNTIME_MODE_LOCAL, RUNTIME_MODE_CLOUD],
             key="runtime_mode",
             help="Локальный режим не отправляет данные внешнему провайдеру.",
         )
@@ -465,15 +632,15 @@ def render_sidebar() -> LLMConfig:
             key="max_tokens",
         )
 
-        if mode == "Локальный (Ollama)":
+        if mode == RUNTIME_MODE_LOCAL:
             endpoint = st.text_input(
                 "Адрес Ollama",
-                value=os.getenv("OLLAMA_ENDPOINT", "http://localhost:11434"),
+                value=get_config_value("OLLAMA_ENDPOINT", DEFAULT_OLLAMA_ENDPOINT),
                 key="ollama_endpoint",
             )
             local_model = st.text_input(
                 "Модель Ollama",
-                value=os.getenv("OLLAMA_MODEL", "qwen2.5vl:3b"),
+                value=default_model_for("Ollama"),
                 key="ollama_model",
                 help="Сначала выполните: ollama pull qwen2.5vl:3b",
             )
@@ -493,22 +660,20 @@ def render_sidebar() -> LLMConfig:
         else:
             provider = st.selectbox(
                 "Облачный провайдер",
-                ["OpenAI", "Anthropic (Claude)"],
+                [CLOUD_PROVIDER_LABELS[name] for name in CLOUD_PROVIDERS],
                 key="cloud_provider",
             )
             provider_name = "Anthropic" if provider.startswith("Anthropic") else "OpenAI"
-            if provider_name == "OpenAI":
-                default_model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
-                key_env = "OPENAI_API_KEY"
-            else:
-                default_model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")
-                key_env = "ANTHROPIC_API_KEY"
+            default_model = default_model_for(provider_name)
+            key_env = PROVIDER_KEY_NAMES[provider_name]
 
             cloud_model = st.text_input(
                 "Модель API",
                 value=default_model,
                 key=f"model_{provider_name}",
             )
+            if cloud_model.strip() and not supports_temperature(provider_name, cloud_model):
+                st.caption("Эта модель не принимает «Температуру» — параметр не отправляется.")
             api_key = st.text_input(
                 "API-ключ",
                 type="password",
@@ -544,6 +709,7 @@ def render_sidebar() -> LLMConfig:
                             config,
                             system_prompt="Ты проверяешь доступность языковой модели.",
                             max_tokens=20,
+                            effort="low",
                         )
                         st.success(f"Подключение работает: {answer[:40]}")
                     except LLMError as exc:
@@ -591,6 +757,7 @@ def call_llm(
     system_prompt: str = "Ты полезный и точный ИИ-ассистент.",
     max_tokens: int | None = None,
     json_mode: bool = False,
+    effort: str | None = None,
 ) -> str:
     config_issue = llm_config_issue(config)
     if config_issue:
@@ -627,17 +794,17 @@ def call_llm(
             if OpenAI is None:
                 raise LLMError("Пакет openai не установлен.")
             client = OpenAI(api_key=config.api_key)
-            kwargs: dict[str, Any] = {
-                "model": config.model,
-                "messages": [
+            kwargs = build_openai_request(
+                model=config.model,
+                messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt},
                 ],
-                "temperature": config.temperature,
-                "max_tokens": token_limit,
-            }
-            if json_mode:
-                kwargs["response_format"] = {"type": "json_object"}
+                max_tokens=token_limit,
+                temperature=config.temperature,
+                json_mode=json_mode,
+                effort=effort,
+            )
             response = client.chat.completions.create(**kwargs)
             content = response.choices[0].message.content
             if not content:
@@ -649,11 +816,14 @@ def call_llm(
                 raise LLMError("Пакет anthropic не установлен.")
             client = Anthropic(api_key=config.api_key)
             response = client.messages.create(
-                model=config.model,
-                max_tokens=token_limit,
-                temperature=config.temperature,
-                system=system_prompt,
-                messages=[{"role": "user", "content": prompt}],
+                **build_anthropic_request(
+                    model=config.model,
+                    system_prompt=system_prompt,
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=token_limit,
+                    temperature=config.temperature,
+                    effort=effort,
+                )
             )
             content = "\n".join(
                 block.text for block in response.content if getattr(block, "type", "") == "text"
@@ -729,23 +899,25 @@ def call_vision_llm(
                 raise LLMError("Пакет openai не установлен.")
             data_url = f"data:{mime_type};base64,{image_b64}"
             response = OpenAI(api_key=config.api_key).chat.completions.create(
-                model=config.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": prompt},
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": data_url, "detail": "high"},
-                            },
-                        ],
-                    },
-                ],
-                temperature=config.temperature,
-                max_tokens=token_limit,
-                response_format={"type": "json_object"},
+                **build_openai_request(
+                    model=config.model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": prompt},
+                                {
+                                    "type": "image_url",
+                                    "image_url": {"url": data_url, "detail": "high"},
+                                },
+                            ],
+                        },
+                    ],
+                    max_tokens=token_limit,
+                    temperature=config.temperature,
+                    json_mode=True,
+                )
             )
             content = response.choices[0].message.content
             if not content:
@@ -756,26 +928,28 @@ def call_vision_llm(
             if Anthropic is None:
                 raise LLMError("Пакет anthropic не установлен.")
             response = Anthropic(api_key=config.api_key).messages.create(
-                model=config.model,
-                max_tokens=token_limit,
-                temperature=config.temperature,
-                system=system_prompt,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "image",
-                                "source": {
-                                    "type": "base64",
-                                    "media_type": mime_type,
-                                    "data": image_b64,
+                **build_anthropic_request(
+                    model=config.model,
+                    system_prompt=system_prompt,
+                    messages=[
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": mime_type,
+                                        "data": image_b64,
+                                    },
                                 },
-                            },
-                            {"type": "text", "text": prompt},
-                        ],
-                    }
-                ],
+                                {"type": "text", "text": prompt},
+                            ],
+                        }
+                    ],
+                    max_tokens=token_limit,
+                    temperature=config.temperature,
+                )
             )
             content = "\n".join(
                 block.text for block in response.content if getattr(block, "type", "") == "text"
@@ -2744,10 +2918,10 @@ def normalize_drawing_analysis(
         raise ValueError("Модель не вернула структурированный результат проверки.")
     if provider is None:
         try:
-            runtime_mode = st.session_state.get("runtime_mode", "Локальный (Ollama)")
+            runtime_mode = st.session_state.get("runtime_mode", RUNTIME_MODE_LOCAL)
         except Exception:
-            runtime_mode = "Локальный (Ollama)"
-        is_local_model = str(runtime_mode).startswith("Локальный")
+            runtime_mode = RUNTIME_MODE_LOCAL
+        is_local_model = str(runtime_mode) == RUNTIME_MODE_LOCAL
     else:
         is_local_model = provider.strip().lower() in {"ollama", "local"}
 

@@ -4,6 +4,15 @@ import unittest
 from datetime import date, timedelta
 
 import app
+from offline import block_network, unblock_network
+
+
+def setUpModule() -> None:
+    block_network()
+
+
+def tearDownModule() -> None:
+    unblock_network()
 
 
 class CredentialValidationTests(unittest.TestCase):
