@@ -179,6 +179,10 @@ def inject_styles() -> None:
         [data-testid="stSidebar"] * {
             color: #f4fbff;
         }
+        [data-testid="stSidebar"] [data-testid="stAlert"],
+        [data-testid="stSidebar"] [data-testid="stAlert"] * {
+            color: #14213d !important;
+        }
         [data-testid="stSidebar"] .stCaption,
         [data-testid="stSidebar"] small {
             color: rgba(244, 251, 255, 0.72) !important;
@@ -199,50 +203,6 @@ def inject_styles() -> None:
         [data-testid="stSidebar"] .stButton > button:hover {
             border-color: #9ff1da;
             background: white;
-        }
-        .hero {
-            position: relative;
-            overflow: hidden;
-            padding: 1.55rem 1.7rem;
-            margin-bottom: 1rem;
-            border: 1px solid rgba(255, 255, 255, 0.56);
-            border-radius: 22px;
-            background:
-                linear-gradient(120deg, rgba(11, 50, 74, 0.97), rgba(16, 110, 112, 0.91)),
-                #103a4f;
-            box-shadow: 0 18px 46px rgba(16, 42, 67, 0.16);
-            color: white;
-        }
-        .hero::after {
-            content: "";
-            position: absolute;
-            width: 260px;
-            height: 260px;
-            right: -70px;
-            top: -130px;
-            border-radius: 50%;
-            background: rgba(92, 239, 200, 0.20);
-            filter: blur(2px);
-        }
-        .hero-kicker {
-            font-size: 0.76rem;
-            font-weight: 800;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: #9ff1da;
-        }
-        .hero h1 {
-            margin: 0.32rem 0 0.35rem;
-            font-size: clamp(1.75rem, 3vw, 2.65rem);
-            line-height: 1.08;
-            color: white;
-        }
-        .hero p {
-            max-width: 850px;
-            margin: 0;
-            color: rgba(255, 255, 255, 0.82);
-            font-size: 1rem;
-            line-height: 1.55;
         }
         .brand-card {
             padding: 0.95rem 1rem;
@@ -454,15 +414,70 @@ def inject_styles() -> None:
             border-radius: 15px;
             background: rgba(255, 255, 255, 0.74);
         }
+        @media (min-width: 761px) {
+            [data-testid="stSidebar"] {
+                position: fixed !important;
+                inset: 0 auto 0 0 !important;
+                width: 300px !important;
+                min-width: 300px !important;
+                max-width: 300px !important;
+                height: 100vh !important;
+                z-index: 1001 !important;
+                transform: translateX(-100%) !important;
+                opacity: 0;
+                pointer-events: none;
+                box-shadow: none !important;
+                transition:
+                    transform 220ms ease,
+                    box-shadow 220ms ease,
+                    opacity 160ms ease !important;
+            }
+            [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+                width: 300px !important;
+            }
+            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stSidebar"],
+            [data-testid="stSidebar"]:hover {
+                transform: translateX(0) !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+                box-shadow: 18px 0 42px rgba(16, 42, 67, 0.24) !important;
+            }
+            .sidebar-hover-zone {
+                position: fixed !important;
+                inset: 0 auto 0 0 !important;
+                width: 22px !important;
+                height: 100vh !important;
+                z-index: 1003 !important;
+                cursor: e-resize !important;
+            }
+            .sidebar-hover-zone::after {
+                content: "";
+                position: fixed;
+                top: calc(50% - 28px);
+                left: 0;
+                width: 7px;
+                height: 56px;
+                border-radius: 0 999px 999px 0;
+                background: linear-gradient(180deg, #176b87, #0e9f86);
+                box-shadow: 0 6px 18px rgba(16, 42, 67, 0.24);
+                transition:
+                    width 160ms ease,
+                    filter 160ms ease;
+            }
+            .sidebar-hover-zone:hover::after {
+                width: 12px;
+                filter: brightness(1.08);
+            }
+            [data-testid="stExpandSidebarButton"],
+            [data-testid="stSidebarCollapseButton"] {
+                display: none !important;
+            }
+        }
         @media (max-width: 760px) {
             .block-container {
                 padding-left: 0.8rem;
                 padding-right: 0.8rem;
                 padding-top: 0.9rem;
-            }
-            .hero {
-                padding: 1.15rem;
-                border-radius: 17px;
             }
             .stTabs [data-baseweb="tab"] {
                 padding: 0 0.68rem;
@@ -795,19 +810,10 @@ def render_sidebar() -> LLMConfig:
 
 def render_header() -> None:
     st.markdown(
-        """
-        <div class="hero">
-            <div class="hero-kicker">AI project operating system</div>
-            <h1>ProjectPilot AI</h1>
-            <p>
-                Три рабочих пространства для документов, чертежей и задач,
-                а также единый ИИ-помощник для ответов на вопросы, оценки
-                проектной идеи и завершения задач.
-            </p>
-        </div>
-        """,
+        '<div class="sidebar-hover-zone" aria-hidden="true"></div>',
         unsafe_allow_html=True,
     )
+    st.markdown("# ProjectPilot AI")
 
 
 def llm_ready(config: LLMConfig) -> bool:
@@ -4490,7 +4496,7 @@ def main() -> None:
         page_title=APP_NAME,
         page_icon="🚀",
         layout="wide",
-        initial_sidebar_state="auto",
+        initial_sidebar_state="collapsed",
         menu_items={
             "About": (
                 "ProjectPilot AI — учебный MVP для аудита документов и чертежей, "
