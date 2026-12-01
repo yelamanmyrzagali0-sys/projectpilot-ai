@@ -951,7 +951,11 @@ def inject_styles() -> None:
                 z-index: 1005 !important;
                 display: block !important;
                 width: 100vw !important;
-                padding: 0.4rem 0.35rem calc(0.4rem + env(safe-area-inset-bottom)) !important;
+                padding:
+                    0.4rem
+                    calc(4.1rem + env(safe-area-inset-right))
+                    calc(0.4rem + env(safe-area-inset-bottom))
+                    0.35rem !important;
                 border-top: 1px solid var(--line);
                 background: rgba(255, 255, 255, 0.98);
                 box-shadow: 0 -8px 24px rgba(15, 27, 51, 0.08);
@@ -1026,13 +1030,12 @@ def inject_styles() -> None:
                 top: 0.55rem !important;
                 left: 0.6rem !important;
                 z-index: 1008 !important;
-                width: 2.1rem !important;
+                width: 11.5rem !important;
                 min-width: 2.1rem !important;
                 height: 2.1rem !important;
                 min-height: 2.1rem !important;
                 border: 0 !important;
                 background: transparent !important;
-                width: 10.2rem !important;
                 justify-content: flex-start !important;
                 padding: 0 0.2rem !important;
             }
@@ -1040,8 +1043,22 @@ def inject_styles() -> None:
             [data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"] {
                 display: none !important;
             }
+            [data-testid="stExpandSidebarButton"]::before {
+                content: "⋮";
+                display: inline-grid;
+                place-items: center;
+                flex: 0 0 2.1rem;
+                width: 2.1rem;
+                height: 2.1rem;
+                border-radius: 50%;
+                background: #e9eefb;
+                color: var(--ink);
+                font-size: 1.3rem;
+                line-height: 1;
+            }
             [data-testid="stExpandSidebarButton"]::after {
-                content: "⋮   ProjectPilot AI";
+                content: "ProjectPilot AI";
+                margin-left: 0.55rem;
                 color: var(--ink);
                 font-family: "Source Sans Pro", sans-serif;
                 font-size: 0.98rem;
@@ -1382,7 +1399,7 @@ def render_navigation() -> str:
         for column, section in zip(nav_columns, SECTION_OPTIONS):
             with column:
                 st.button(
-                    section,
+                    "Помощник" if section == AI_ASSISTANT_SECTION else section,
                     icon=f":material/{SECTION_ICON_NAMES[section]}:",
                     key=f"mobile_section_{SECTION_ICON_NAMES[section]}",
                     type="primary" if section == selected else "secondary",
