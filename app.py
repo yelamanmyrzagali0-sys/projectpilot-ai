@@ -325,6 +325,46 @@ def inject_styles() -> None:
             font-size: 0.92rem;
             line-height: 1.45;
         }
+        [data-testid="stHeader"] {
+            background: rgba(245, 247, 251, 0.94) !important;
+            box-shadow: none !important;
+        }
+        [data-testid="stToolbarActions"],
+        [data-testid="stMainMenu"] {
+            position: fixed !important;
+            top: auto !important;
+            right: auto !important;
+            bottom: 0.9rem !important;
+            z-index: 1004 !important;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 160ms ease;
+        }
+        [data-testid="stToolbarActions"] {
+            left: 0.8rem !important;
+            width: auto !important;
+            padding: 0.25rem 0.35rem !important;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.08);
+        }
+        [data-testid="stToolbarActions"]:not(:has(button)) {
+            display: none !important;
+        }
+        [data-testid="stToolbarActions"] *,
+        [data-testid="stMainMenu"] * {
+            color: #f4fbff !important;
+        }
+        [data-testid="stMainMenu"] {
+            left: 14rem !important;
+        }
+        .stApp:has([data-testid="stSidebar"][data-collapsed="false"])
+        [data-testid="stToolbarActions"],
+        .stApp:has([data-testid="stSidebar"][data-collapsed="false"])
+        [data-testid="stMainMenu"] {
+            opacity: 1;
+            pointer-events: auto;
+        }
         [data-testid="stButtonGroup"],
         [data-testid="stSegmentedControl"] {
             margin-bottom: 1.25rem;
@@ -853,6 +893,13 @@ def inject_styles() -> None:
                 opacity: 1 !important;
                 pointer-events: auto !important;
                 box-shadow: 18px 0 42px rgba(16, 42, 67, 0.24) !important;
+            }
+            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stToolbarActions"],
+            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stMainMenu"],
+            .stApp:has([data-testid="stSidebar"]:hover) [data-testid="stToolbarActions"],
+            .stApp:has([data-testid="stSidebar"]:hover) [data-testid="stMainMenu"] {
+                opacity: 1;
+                pointer-events: auto;
             }
             .sidebar-hover-zone {
                 position: fixed !important;
