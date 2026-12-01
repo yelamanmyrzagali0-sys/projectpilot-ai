@@ -52,10 +52,10 @@ load_dotenv()
 APP_NAME = "ProjectPilot AI"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_DOCUMENT_CHARS = 36_000
-TASK_STATUSES = ["Бэклог", "В работе", "Проверка", "Готово"]
+TASK_STATUSES = ["Задачи", "В работе", "Проверка", "Готово"]
 TASK_PRIORITIES = ["Низкий", "Средний", "Высокий", "Критический"]
 STATUS_WEIGHTS = {
-    "Бэклог": 0.0,
+    "Задачи": 0.0,
     "В работе": 0.45,
     "Проверка": 0.8,
     "Готово": 1.0,
@@ -66,6 +66,7 @@ PRIORITY_WEIGHTS = {
     "Высокий": 2.0,
     "Критический": 3.0,
 }
+TASK_STATUS_ALIASES = {"Бэклог": "Задачи"}
 DRAWING_CHECK_TYPES = {
     "dimensions": "Размеры · Dimension Checker",
     "layout": "Планировка · Layout Checker",
@@ -453,6 +454,9 @@ def inject_styles() -> None:
             min-height: 10.5rem;
         }
         .st-key-kanban_mobile {
+            display: none;
+        }
+        .st-key-mobile_bottom_nav {
             display: none;
         }
         .metric-note {
@@ -886,16 +890,114 @@ def inject_styles() -> None:
                 padding-left: 0.65rem;
                 padding-right: 0.65rem;
                 padding-top: 3.2rem;
-                padding-bottom: 2rem;
+                padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
             }
             .page-header-copy {
                 margin-bottom: 0.2rem;
+                padding-top: 2.2rem;
             }
             .page-header-copy h1 {
-                font-size: 1.42rem;
+                display: none;
             }
             .page-header-copy p {
                 font-size: 0.82rem;
+            }
+            .st-key-desktop_section_nav {
+                display: none !important;
+            }
+            .st-key-mobile_bottom_nav {
+                position: fixed !important;
+                inset: auto 0 0 0 !important;
+                z-index: 1005 !important;
+                display: block !important;
+                width: 100vw !important;
+                padding: 0.4rem 0.35rem calc(0.4rem + env(safe-area-inset-bottom)) !important;
+                border-top: 1px solid var(--line);
+                background: rgba(255, 255, 255, 0.98);
+                box-shadow: 0 -8px 24px rgba(15, 27, 51, 0.08);
+            }
+            .st-key-mobile_bottom_nav [data-testid="stHorizontalBlock"] {
+                flex-wrap: nowrap !important;
+                gap: 0.15rem !important;
+                width: 100% !important;
+            }
+            .st-key-mobile_bottom_nav [data-testid="stColumn"] {
+                flex: 1 1 20% !important;
+                width: 20% !important;
+                min-width: 0 !important;
+            }
+            .stApp .st-key-mobile_bottom_nav [data-testid="stHorizontalBlock"] {
+                flex-wrap: nowrap !important;
+            }
+            .stApp .st-key-mobile_bottom_nav [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+                flex: 0 0 20% !important;
+                width: 20% !important;
+                min-width: 0 !important;
+            }
+            .st-key-mobile_bottom_nav .stButton > button {
+                min-height: 3.5rem !important;
+                padding: 0.3rem 0.08rem !important;
+                border-color: transparent !important;
+                background: transparent !important;
+                box-shadow: none !important;
+            }
+            .st-key-mobile_bottom_nav .stButton > button [data-has-shortcut="false"] {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 0.14rem !important;
+            }
+            .st-key-mobile_bottom_nav .stButton > button[kind="primary"] {
+                background: rgba(31, 79, 209, 0.09) !important;
+            }
+            .st-key-mobile_bottom_nav .stButton > button[kind="primary"] *,
+            .st-key-mobile_bottom_nav .stButton > button[kind="primary"] p {
+                color: var(--brand) !important;
+            }
+            .st-key-mobile_bottom_nav .stButton p {
+                font-size: 0.6rem !important;
+                line-height: 1.1 !important;
+                text-align: center;
+                white-space: normal;
+                overflow: visible !important;
+                overflow-wrap: normal !important;
+                word-break: keep-all !important;
+            }
+            .st-key-mobile_bottom_nav .stButton [data-testid="stMarkdownContainer"] {
+                width: 100% !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
+                white-space: normal !important;
+            }
+            [data-testid="stExpandSidebarButton"] {
+                position: fixed !important;
+                top: 0.55rem !important;
+                left: 0.6rem !important;
+                z-index: 1008 !important;
+                width: 2.1rem !important;
+                min-width: 2.1rem !important;
+                height: 2.1rem !important;
+                min-height: 2.1rem !important;
+                border: 0 !important;
+                background: transparent !important;
+                width: 10.2rem !important;
+                justify-content: flex-start !important;
+                padding: 0 0.2rem !important;
+            }
+            [data-testid="stExpandSidebarButton"] > div,
+            [data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"] {
+                display: none !important;
+            }
+            [data-testid="stExpandSidebarButton"]::after {
+                content: "⋮   ProjectPilot AI";
+                color: var(--ink);
+                font-family: "Source Sans Pro", sans-serif;
+                font-size: 0.98rem;
+                font-weight: 600;
+                letter-spacing: -0.02em;
+                line-height: 1.1;
+                white-space: nowrap;
             }
             [data-testid="stButtonGroup"],
             [data-testid="stSegmentedControl"] {
@@ -1201,27 +1303,43 @@ def render_navigation() -> str:
     def section_label(section: str) -> str:
         return f":material/{SECTION_ICON_NAMES[section]}: {section}"
 
-    if hasattr(st, "segmented_control"):
-        selected = st.segmented_control(
-            "Разделы проекта",
-            options=SECTION_OPTIONS,
-            selection_mode="single",
-            format_func=section_label,
-            key="active_section",
-            label_visibility="collapsed",
-            width="stretch",
-            wrap=False,
-        )
-    else:
-        selected = st.radio(
-            "Разделы проекта",
-            options=SECTION_OPTIONS,
-            horizontal=True,
-            format_func=section_label,
-            key="active_section",
-            label_visibility="collapsed",
-        )
-    return selected or HOME_SECTION
+    with st.container(key="desktop_section_nav"):
+        if hasattr(st, "segmented_control"):
+            selected = st.segmented_control(
+                "Разделы проекта",
+                options=SECTION_OPTIONS,
+                selection_mode="single",
+                format_func=section_label,
+                key="active_section",
+                label_visibility="collapsed",
+                width="stretch",
+                wrap=False,
+            )
+        else:
+            selected = st.radio(
+                "Разделы проекта",
+                options=SECTION_OPTIONS,
+                horizontal=True,
+                format_func=section_label,
+                key="active_section",
+                label_visibility="collapsed",
+            )
+    selected = selected or st.session_state.get("active_section") or HOME_SECTION
+
+    with st.container(key="mobile_bottom_nav"):
+        nav_columns = st.columns(len(SECTION_OPTIONS), gap="small")
+        for column, section in zip(nav_columns, SECTION_OPTIONS):
+            with column:
+                st.button(
+                    section,
+                    icon=f":material/{SECTION_ICON_NAMES[section]}:",
+                    key=f"mobile_section_{SECTION_ICON_NAMES[section]}",
+                    type="primary" if section == selected else "secondary",
+                    width="stretch",
+                    on_click=navigate_to_section,
+                    args=(section,),
+                )
+    return selected
 
 
 def render_section_header(title: str, description: str) -> None:
@@ -2028,12 +2146,17 @@ def document_markdown_report(
     return "\n".join(lines)
 
 
+def normalize_task_status(status: Any) -> str:
+    normalized = TASK_STATUS_ALIASES.get(str(status), str(status))
+    return normalized if normalized in TASK_STATUSES else "Задачи"
+
+
 def add_task(
     title: str,
     owner: str = "Команда",
     module: str = "Общая работа",
     priority: str = "Средний",
-    status: str = "Бэклог",
+    status: str = "Задачи",
     due_days: int = 7,
     source: str = "Вручную",
 ) -> bool:
@@ -2049,7 +2172,7 @@ def add_task(
             "title": title,
             "owner": owner,
             "module": module,
-            "status": status if status in TASK_STATUSES else "Бэклог",
+            "status": normalize_task_status(status),
             "priority": priority if priority in TASK_PRIORITIES else "Средний",
             "due_date": (date.today() + timedelta(days=due_days)).isoformat(),
             "estimate_hours": 2.0,
@@ -2112,7 +2235,7 @@ def starter_tasks() -> list[dict[str, Any]]:
             "Подготовить презентацию на 10–12 слайдов",
             "Дизайнер/спикер",
             "Защита",
-            "Бэклог",
+            "Задачи",
             "Средний",
             10,
         ),
@@ -2120,7 +2243,7 @@ def starter_tasks() -> list[dict[str, Any]]:
             "Записать демо-видео на 2–3 минуты",
             "Дизайнер/спикер",
             "Защита",
-            "Бэклог",
+            "Задачи",
             "Средний",
             12,
         ),
@@ -2247,6 +2370,8 @@ def initialize_state() -> None:
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
+    for task in st.session_state.tasks:
+        task["status"] = normalize_task_status(task.get("status"))
     if st.session_state.active_section not in SECTION_OPTIONS:
         st.session_state.active_section = LEGACY_SECTION_MAP.get(
             st.session_state.active_section,
@@ -3319,7 +3444,7 @@ def render_assistant_task_closer() -> None:
     st.write(selected_task.get("title", "Задача"))
     st.caption(
         f"Модуль: {selected_task.get('module', 'Общая работа')} · "
-        f"Статус: {selected_task.get('status', 'Бэклог')} · "
+        f"Статус: {normalize_task_status(selected_task.get('status'))} · "
         f"Срок: {selected_task.get('due_date', 'не указан')}"
     )
 
@@ -3395,7 +3520,7 @@ def task_dataframe(tasks: list[dict[str, Any]]) -> pd.DataFrame:
                 "Задача": task["title"],
                 "Ответственный": task.get("owner", "Команда"),
                 "Модуль": task.get("module", "Общая работа"),
-                "Статус": task.get("status", "Бэклог"),
+                "Статус": normalize_task_status(task.get("status")),
                 "Приоритет": task.get("priority", "Средний"),
                 "Срок": pd.to_datetime(task.get("due_date")).date()
                 if task.get("due_date")
@@ -3474,7 +3599,7 @@ def readiness_metrics(tasks: list[dict[str, Any]]) -> tuple[float, int, int]:
     done = 0
     for task in tasks:
         weight = PRIORITY_WEIGHTS.get(task.get("priority", "Средний"), 1.5)
-        weighted_total += STATUS_WEIGHTS.get(task.get("status", "Бэклог"), 0.0) * weight
+        weighted_total += STATUS_WEIGHTS.get(normalize_task_status(task.get("status")), 0.0) * weight
         weight_sum += weight
         if task.get("status") == "Готово":
             done += 1
@@ -3514,7 +3639,7 @@ def render_kanban(tasks: list[dict[str, Any]]) -> None:
             new_status = st.selectbox(
                 "Статус",
                 TASK_STATUSES,
-                index=TASK_STATUSES.index(task.get("status", "Бэклог")),
+                index=TASK_STATUSES.index(normalize_task_status(task.get("status"))),
                 key=f"{key_prefix}_{task['id']}",
                 label_visibility="collapsed",
             )
@@ -3610,7 +3735,7 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
                     due_date = pd.to_datetime(due_value).date().isoformat()
                 except Exception:
                     due_date = (date.today() + timedelta(days=7)).isoformat()
-            status = str(row.get("Статус", "Бэклог"))
+            status = normalize_task_status(row.get("Статус", "Задачи"))
             priority = str(row.get("Приоритет", "Средний"))
             updated_tasks.append(
                 {
@@ -3618,7 +3743,7 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
                     "title": title,
                     "owner": str(row.get("Ответственный", "Команда")).strip(),
                     "module": str(row.get("Модуль", "Общая работа")).strip(),
-                    "status": status if status in TASK_STATUSES else "Бэклог",
+                    "status": normalize_task_status(status),
                     "priority": priority if priority in TASK_PRIORITIES else "Средний",
                     "due_date": due_date,
                     "estimate_hours": float(row.get("Оценка, ч", 2.0) or 0),
@@ -3786,7 +3911,7 @@ def render_crm_module() -> None:
                         owner=str(row.get("Ответственный", "Команда")),
                         module=str(row.get("Модуль", "Общая работа")),
                         priority=str(row.get("Приоритет", "Средний")),
-                        status=str(row.get("Статус", "Бэклог")),
+                        status=normalize_task_status(row.get("Статус", "Задачи")),
                         source="CSV-импорт",
                     ):
                         added += 1
@@ -5296,7 +5421,7 @@ def render_home(config: LLMConfig) -> None:
             "<div>"
             f'<strong>{html.escape(str(task.get("title", "Задача")))}</strong>'
             f'<span>{html.escape(str(task.get("owner", "Команда")))} · '
-            f'{html.escape(str(task.get("status", "Бэклог")))}</span>'
+            f'{html.escape(normalize_task_status(task.get("status")))}</span>'
             "</div>"
             f'<span>{html.escape(task_urgency(task)["label"])}</span>'
             "</div>"

@@ -29,6 +29,14 @@ class NavigationAppTests(unittest.TestCase):
         self.assertEqual(at.session_state.active_section, app.DOCUMENT_SECTION)
         self.assertFalse([item.message for item in at.exception])
 
+    def test_tasks_board_uses_renamed_status(self) -> None:
+        at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+        at.segmented_control[0].set_value(app.TASKS_SECTION).run()
+        page_markdown = "\n".join(item.value for item in at.markdown)
+        self.assertIn("Задачи ·", page_markdown)
+        self.assertNotIn("Бэклог ·", page_markdown)
+        self.assertFalse([item.message for item in at.exception])
+
 
 if __name__ == "__main__":
     unittest.main()

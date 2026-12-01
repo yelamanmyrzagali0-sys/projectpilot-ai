@@ -336,7 +336,7 @@ class CrmCoverageTests(unittest.TestCase):
         tasks = [
             {"status": "В работе", "priority": "Средний",
              "due_date": (date.today() + timedelta(days=3)).isoformat()},
-            {"status": "Бэклог", "priority": "Низкий", "due_date": "не дата"},
+            {"status": "Задачи", "priority": "Низкий", "due_date": "не дата"},
         ]
         _, _, overdue = app.readiness_metrics(tasks)
         self.assertEqual(overdue, 0)
@@ -362,7 +362,7 @@ class CrmCoverageTests(unittest.TestCase):
     def test_completed_and_invalid_dates_have_neutral_urgency(self) -> None:
         self.assertEqual(app.task_urgency({"status": "Готово"})["level"], "done")
         self.assertEqual(
-            app.task_urgency({"status": "Бэклог", "due_date": "bad"})["level"],
+            app.task_urgency({"status": "Задачи", "due_date": "bad"})["level"],
             "unknown",
         )
 
