@@ -98,6 +98,58 @@ DEFAULT_DRAWING_NORMS = """СН РК 3.02-01-2011 | Пункт актуальн�
 СП РК (актуальная редакция) | Пункт актуальной редакции | Планировка должна сохранять функциональные связи и требуемые проходы | layout
 СП РК (актуальная редакция) | Пункт актуальной редакции | Проектные решения для маломобильных групп населения должны быть визуально проверяемы | layout,doors_windows"""
 
+HOME_SECTION = "🏠 Главная"
+DOCUMENT_SECTION = "📄 Документы"
+DRAWING_SECTION = "📐 Чертежи"
+MENTOR_SECTION = "🧭 Ментор"
+KNOWLEDGE_SECTION = "📚 База знаний"
+TASKS_SECTION = "✅ Задачи"
+SECTION_OPTIONS = (
+    HOME_SECTION,
+    DOCUMENT_SECTION,
+    DRAWING_SECTION,
+    MENTOR_SECTION,
+    KNOWLEDGE_SECTION,
+    TASKS_SECTION,
+)
+QUICK_START_ITEMS = (
+    (
+        "📄",
+        "Документы",
+        "Проверить комплектность и риски документов.",
+        DOCUMENT_SECTION,
+        "quick_documents",
+    ),
+    (
+        "📐",
+        "Чертежи",
+        "Найти замечания на плане и сохранить overlay.",
+        DRAWING_SECTION,
+        "quick_drawings",
+    ),
+    (
+        "🧭",
+        "Ментор",
+        "Оценить идею и получить следующие шаги.",
+        MENTOR_SECTION,
+        "quick_mentor",
+    ),
+    (
+        "📚",
+        "База знаний",
+        "Добавить источники и задать вопрос.",
+        KNOWLEDGE_SECTION,
+        "quick_knowledge",
+    ),
+    (
+        "✅",
+        "Задачи",
+        "Спланировать работу и проверить готовность.",
+        TASKS_SECTION,
+        "quick_tasks",
+    ),
+)
+
 
 @dataclass
 class LLMConfig:
@@ -183,6 +235,9 @@ def inject_styles() -> None:
         [data-testid="stSidebar"] [data-testid="stAlert"] * {
             color: #14213d !important;
         }
+        [data-testid="stSidebar"] [data-testid="stAlertContainer"] {
+            background: rgba(255, 255, 255, 0.96) !important;
+        }
         [data-testid="stSidebar"] .stCaption,
         [data-testid="stSidebar"] small {
             color: rgba(244, 251, 255, 0.72) !important;
@@ -220,6 +275,124 @@ def inject_styles() -> None:
             color: rgba(255, 255, 255, 0.68);
             font-size: 0.82rem;
         }
+        .page-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            margin: 0.1rem 0 0.9rem;
+        }
+        .page-header h1 {
+            margin: 0;
+            font-size: clamp(1.55rem, 2.4vw, 2rem);
+            line-height: 1.12;
+            letter-spacing: -0.025em;
+            color: var(--ink);
+        }
+        .page-header p {
+            margin: 0.28rem 0 0;
+            color: var(--muted);
+            font-size: 0.92rem;
+            line-height: 1.45;
+        }
+        [data-testid="stSegmentedControl"] {
+            margin-bottom: 1.25rem;
+            padding: 0.3rem;
+            border: 1px solid var(--line);
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.72);
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+        [data-testid="stSegmentedControl"]::-webkit-scrollbar {
+            display: none;
+        }
+        [data-testid="stSegmentedControl"] [role="radiogroup"],
+        [data-testid="stSegmentedControl"] > div {
+            flex-wrap: nowrap !important;
+            min-width: max-content;
+        }
+        [data-testid="stSegmentedControl"] button {
+            min-height: 2.35rem;
+            padding-inline: 0.85rem;
+            border-radius: 10px !important;
+            white-space: nowrap;
+        }
+        .section-heading {
+            margin: 0.05rem 0 1rem;
+        }
+        .section-heading h2 {
+            margin: 0;
+            color: var(--ink);
+            font-size: clamp(1.35rem, 2vw, 1.65rem);
+            line-height: 1.2;
+            letter-spacing: -0.015em;
+        }
+        .section-heading p {
+            margin: 0.3rem 0 0;
+            color: var(--muted);
+            font-size: 0.92rem;
+            line-height: 1.5;
+        }
+        .ai-status {
+            display: inline-flex;
+            align-items: center;
+            min-height: 2rem;
+            margin: 0 0 1rem;
+            padding: 0.3rem 0.68rem;
+            border: 1px solid rgba(14, 159, 134, 0.2);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.72);
+            color: #087657;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .ai-status.needs-setup {
+            border-color: rgba(217, 154, 25, 0.28);
+            color: #8a5b00;
+            background: rgba(255, 246, 223, 0.9);
+        }
+        .step-label {
+            margin: 0.1rem 0 0.55rem;
+            color: var(--ink);
+            font-size: 0.82rem;
+            font-weight: 800;
+            letter-spacing: 0.035em;
+            text-transform: uppercase;
+        }
+        .quick-card-head {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            min-height: 2rem;
+        }
+        .quick-card-icon {
+            display: inline-grid;
+            place-items: center;
+            width: 2rem;
+            height: 2rem;
+            border-radius: 10px;
+            background: rgba(23, 107, 135, 0.09);
+            font-size: 1.08rem;
+        }
+        .quick-card-head strong {
+            color: var(--ink);
+            font-size: 0.95rem;
+        }
+        .quick-card-description {
+            min-height: 2.6rem;
+            margin: 0.55rem 0 0.4rem;
+            color: var(--muted);
+            font-size: 0.8rem;
+            line-height: 1.4;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-color: var(--line);
+            border-radius: 16px;
+        }
+        [class*="st-key-quick_"] {
+            min-height: 12rem;
+        }
         .section-intro {
             margin: 0.15rem 0 1rem;
             color: var(--muted);
@@ -233,10 +406,10 @@ def inject_styles() -> None:
             text-transform: uppercase;
         }
         div[data-testid="stMetric"] {
-            min-height: 118px;
-            padding: 1rem;
+            min-height: 96px;
+            padding: 0.82rem 0.9rem;
             border: 1px solid var(--line);
-            border-radius: 16px;
+            border-radius: 14px;
             background: var(--surface);
             box-shadow: 0 10px 26px rgba(20, 33, 61, 0.055);
         }
@@ -245,6 +418,8 @@ def inject_styles() -> None:
         }
         div[data-testid="stMetricValue"] {
             color: var(--ink);
+            font-size: clamp(1.25rem, 1.8vw, 1.65rem);
+            line-height: 1.15;
         }
         .risk-card {
             padding: 0.9rem 1rem;
@@ -414,7 +589,7 @@ def inject_styles() -> None:
             border-radius: 15px;
             background: rgba(255, 255, 255, 0.74);
         }
-        @media (min-width: 761px) {
+        @media (min-width: 641px) {
             [data-testid="stSidebar"] {
                 position: fixed !important;
                 inset: 0 auto 0 0 !important;
@@ -473,18 +648,86 @@ def inject_styles() -> None:
                 display: none !important;
             }
         }
-        @media (max-width: 760px) {
+        @media (max-width: 640px) {
             .block-container {
-                padding-left: 0.8rem;
-                padding-right: 0.8rem;
-                padding-top: 0.9rem;
+                padding-left: 0.65rem;
+                padding-right: 0.65rem;
+                padding-top: 3.2rem;
+                padding-bottom: 2rem;
+            }
+            .page-header {
+                margin-bottom: 0.65rem;
+            }
+            .page-header h1 {
+                font-size: 1.42rem;
+            }
+            .page-header p {
+                font-size: 0.82rem;
+            }
+            [data-testid="stSegmentedControl"] {
+                margin-bottom: 0.9rem;
+                padding: 0.22rem;
+            }
+            [data-testid="stSegmentedControl"] button {
+                min-height: 2.2rem;
+                padding-inline: 0.7rem;
+                font-size: 0.82rem !important;
+            }
+            .section-heading h2 {
+                font-size: 1.28rem;
+            }
+            .section-heading p {
+                font-size: 0.86rem;
+            }
+            .stApp [data-testid="stHorizontalBlock"] {
+                flex-wrap: wrap !important;
+            }
+            .stApp [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+                flex: 1 1 100% !important;
+                width: 100% !important;
+                min-width: 100% !important;
+            }
+            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] {
+                gap: 0.5rem !important;
+            }
+            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+                flex: 0 0 calc(50% - 0.3rem) !important;
+                width: calc(50% - 0.3rem) !important;
+                min-width: calc(50% - 0.3rem) !important;
+            }
+            div[data-testid="stMetric"] {
+                min-height: 86px;
+                padding: 0.7rem;
+            }
+            [class*="st-key-quick_"] {
+                min-height: auto;
+            }
+            .stButton > button,
+            .stDownloadButton > button,
+            .stFormSubmitButton > button {
+                width: 100% !important;
+            }
+            div[data-testid="stTextInput"] input,
+            div[data-testid="stTextArea"] textarea,
+            div[data-testid="stSelectbox"],
+            div[data-testid="stDateInput"],
+            div[data-testid="stNumberInput"] {
+                width: 100% !important;
+            }
+            div[data-testid="stDataFrame"],
+            div[data-testid="stDataFrameResizable"],
+            div[data-testid="stDataEditor"] {
+                max-width: 100%;
+                overflow-x: auto !important;
+            }
+            div[data-testid="stDataFrame"] > div,
+            div[data-testid="stDataFrameResizable"] > div,
+            div[data-testid="stDataEditor"] > div {
+                min-width: 720px;
             }
             .stTabs [data-baseweb="tab"] {
                 padding: 0 0.68rem;
                 font-size: 0.82rem;
-            }
-            div[data-testid="stMetric"] {
-                min-height: 96px;
             }
         }
         </style>
@@ -677,121 +920,137 @@ def render_sidebar() -> LLMConfig:
             """
             <div class="brand-card">
                 <strong>ProjectPilot AI</strong>
-                <span>Документы · чертежи · ИИ-помощник · задачи</span>
+                <span>Единое рабочее пространство проекта</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        st.markdown("#### Модель и подключение")
-        apply_runtime_defaults(st.session_state, configured_cloud_keys())
-        mode = st.radio(
-            "Режим работы",
-            [RUNTIME_MODE_LOCAL, RUNTIME_MODE_CLOUD],
-            key="runtime_mode",
-            help="Локальный режим не отправляет данные внешнему провайдеру.",
+        configured_keys = configured_cloud_keys()
+        apply_runtime_defaults(st.session_state, configured_keys)
+        session_key_present = any(
+            bool(st.session_state.get(f"api_key_{provider}"))
+            for provider in CLOUD_PROVIDERS
         )
+        ai_settings_expanded = not any(configured_keys.values()) and not session_key_present
 
-        temperature = st.slider(
-            "Температура",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.25,
-            step=0.05,
-            key="temperature",
-            help="Ниже — стабильнее и точнее, выше — креативнее.",
-        )
-        max_tokens = st.slider(
-            "Лимит ответа",
-            min_value=600,
-            max_value=4000,
-            value=1800,
-            step=100,
-            key="max_tokens",
-        )
+        with st.expander("⚙️ Настройки ИИ", expanded=ai_settings_expanded):
+            mode = st.radio(
+                "Режим работы",
+                [RUNTIME_MODE_LOCAL, RUNTIME_MODE_CLOUD],
+                key="runtime_mode",
+                help="Локальный режим не отправляет данные внешнему провайдеру.",
+            )
 
-        if mode == RUNTIME_MODE_LOCAL:
-            endpoint = st.text_input(
-                "Адрес Ollama",
-                value=get_config_value("OLLAMA_ENDPOINT", DEFAULT_OLLAMA_ENDPOINT),
-                key="ollama_endpoint",
+            temperature = st.slider(
+                "Температура",
+                min_value=0.0,
+                max_value=1.0,
+                value=0.25,
+                step=0.05,
+                key="temperature",
+                help="Ниже — стабильнее и точнее, выше — креативнее.",
             )
-            local_model = st.text_input(
-                "Модель Ollama",
-                value=default_model_for("Ollama"),
-                key="ollama_model",
-                help="Сначала выполните: ollama pull qwen2.5vl:3b",
+            max_tokens = st.slider(
+                "Лимит ответа",
+                min_value=600,
+                max_value=4000,
+                value=1800,
+                step=100,
+                key="max_tokens",
             )
-            config = LLMConfig(
-                mode="local",
-                provider="Ollama",
-                model=local_model.strip(),
-                api_key="",
-                endpoint=endpoint.strip(),
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
-            st.caption(
-                "Требуется запущенный Ollama. Для проверки чертежей выберите "
-                "vision-модель, например qwen2.5vl:3b."
-            )
-        else:
-            provider = st.selectbox(
-                "Облачный провайдер",
-                [CLOUD_PROVIDER_LABELS[name] for name in CLOUD_PROVIDERS],
-                key="cloud_provider",
-            )
-            provider_name = "Anthropic" if provider.startswith("Anthropic") else "OpenAI"
-            default_model = default_model_for(provider_name)
-            key_env = PROVIDER_KEY_NAMES[provider_name]
 
-            cloud_model = st.text_input(
-                "Модель API",
-                value=default_model,
-                key=f"model_{provider_name}",
-            )
-            if cloud_model.strip() and not supports_temperature(provider_name, cloud_model):
-                st.caption("Эта модель не принимает «Температуру» — параметр не отправляется.")
-            api_key = st.text_input(
-                "API-ключ",
-                type="password",
-                key=f"api_key_{provider_name}",
-                help="Ключ хранится только в текущей сессии и не записывается в проект.",
-            )
-            if not api_key and secret_available(provider_name):
-                st.caption(f"{key_env} найден в окружении или secrets.")
-            config = LLMConfig(
-                mode="cloud",
-                provider=provider_name,
-                model=cloud_model.strip(),
-                api_key=api_key.strip() or get_secret(key_env),
-                endpoint="",
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
-            st.caption("В облачном режиме содержимое запросов отправляется выбранному API.")
-            config_issue = llm_config_issue(config)
-            if config.api_key and config_issue:
-                st.error(config_issue)
-
-        connection_label = "Проверить подключение"
-        if st.button(connection_label, width="stretch"):
-            config_issue = llm_config_issue(config)
-            if config_issue:
-                st.error(config_issue)
+            if mode == RUNTIME_MODE_LOCAL:
+                endpoint = st.text_input(
+                    "Адрес Ollama",
+                    value=get_config_value("OLLAMA_ENDPOINT", DEFAULT_OLLAMA_ENDPOINT),
+                    key="ollama_endpoint",
+                )
+                local_model = st.text_input(
+                    "Модель Ollama",
+                    value=default_model_for("Ollama"),
+                    key="ollama_model",
+                    help="Сначала выполните: ollama pull qwen2.5vl:3b",
+                )
+                config = LLMConfig(
+                    mode="local",
+                    provider="Ollama",
+                    model=local_model.strip(),
+                    api_key="",
+                    endpoint=endpoint.strip(),
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+                st.caption(
+                    "Для работы нужен Ollama и vision-модель, например qwen2.5vl:3b."
+                )
             else:
-                with st.spinner("Проверяю модель…"):
-                    try:
-                        answer = call_llm(
-                            "Ответь одним словом: ОК",
-                            config,
-                            system_prompt="Ты проверяешь доступность языковой модели.",
-                            max_tokens=20,
-                            effort="low",
-                        )
-                        st.success(f"Подключение работает: {answer[:40]}")
-                    except LLMError as exc:
-                        st.error(str(exc))
+                provider = st.selectbox(
+                    "Облачный провайдер",
+                    [CLOUD_PROVIDER_LABELS[name] for name in CLOUD_PROVIDERS],
+                    key="cloud_provider",
+                )
+                provider_name = (
+                    "Anthropic" if provider.startswith("Anthropic") else "OpenAI"
+                )
+                default_model = default_model_for(provider_name)
+                key_env = PROVIDER_KEY_NAMES[provider_name]
+
+                cloud_model = st.text_input(
+                    "Модель API",
+                    value=default_model,
+                    key=f"model_{provider_name}",
+                )
+                if cloud_model.strip() and not supports_temperature(
+                    provider_name, cloud_model
+                ):
+                    st.caption(
+                        "Эта модель не принимает «Температуру» — параметр не отправляется."
+                    )
+                api_key = st.text_input(
+                    "API-ключ",
+                    type="password",
+                    key=f"api_key_{provider_name}",
+                    help=(
+                        "Ключ хранится только в текущей сессии и не записывается "
+                        "в проект."
+                    ),
+                )
+                if not api_key and secret_available(provider_name):
+                    st.caption(f"{key_env} найден в окружении или secrets.")
+                config = LLMConfig(
+                    mode="cloud",
+                    provider=provider_name,
+                    model=cloud_model.strip(),
+                    api_key=api_key.strip() or get_secret(key_env),
+                    endpoint="",
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+                st.caption(
+                    "В облачном режиме содержимое запросов отправляется выбранному API."
+                )
+                config_issue = llm_config_issue(config)
+                if config.api_key and config_issue:
+                    st.error(config_issue)
+
+            if st.button("Проверить подключение", width="stretch"):
+                config_issue = llm_config_issue(config)
+                if config_issue:
+                    st.error(config_issue)
+                else:
+                    with st.spinner("Проверяю модель…"):
+                        try:
+                            answer = call_llm(
+                                "Ответь одним словом: ОК",
+                                config,
+                                system_prompt="Ты проверяешь доступность языковой модели.",
+                                max_tokens=20,
+                                effort="low",
+                            )
+                            st.success(f"Подключение работает: {answer[:40]}")
+                        except LLMError as exc:
+                            st.error(str(exc))
 
         with st.expander("Как запустить"):
             st.code(
@@ -802,22 +1061,93 @@ def render_sidebar() -> LLMConfig:
                 language="bash",
             )
 
-        st.divider()
-        st.caption("MVP работает в памяти текущей сессии. Для постоянного хранения подключите БД.")
+        st.caption(
+            "MVP работает в памяти текущей сессии. "
+            "Для постоянного хранения подключите БД."
+        )
 
     return config
 
 
 def render_header() -> None:
     st.markdown(
-        '<div class="sidebar-hover-zone" aria-hidden="true"></div>',
+        """
+        <div class="sidebar-hover-zone" aria-hidden="true"></div>
+        <div class="page-header">
+            <div>
+                <h1>ProjectPilot AI</h1>
+                <p>Проверка проектов, работа с чертежами и единый план задач.</p>
+            </div>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
-    st.markdown("# ProjectPilot AI")
+
+
+def navigate_to_section(section: str) -> None:
+    st.session_state.active_section = section
+    st.rerun()
+
+
+def render_navigation() -> str:
+    if hasattr(st, "segmented_control"):
+        selected = st.segmented_control(
+            "Разделы проекта",
+            options=SECTION_OPTIONS,
+            selection_mode="single",
+            key="active_section",
+            label_visibility="collapsed",
+            width="stretch",
+            wrap=False,
+        )
+    else:
+        selected = st.radio(
+            "Разделы проекта",
+            options=SECTION_OPTIONS,
+            horizontal=True,
+            key="active_section",
+            label_visibility="collapsed",
+        )
+    return selected or HOME_SECTION
+
+
+def render_section_header(title: str, description: str) -> None:
+    st.markdown(
+        f"""
+        <div class="section-heading">
+            <h2>{html.escape(title)}</h2>
+            <p>{html.escape(description)}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_step(step: str, title: str) -> None:
+    st.markdown(
+        f'<div class="step-label">{html.escape(step)} · {html.escape(title)}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def llm_ready(config: LLMConfig) -> bool:
     return not llm_config_issue(config)
+
+
+def render_ai_status(config: LLMConfig) -> None:
+    if not llm_ready(config):
+        label = "ИИ не настроен — откройте настройки"
+        state_class = "needs-setup"
+    elif config.mode == "local":
+        label = "ИИ: Локальный (Ollama)"
+        state_class = "ready"
+    else:
+        label = f"ИИ: Облачный · {config.provider} · {config.model} ✓"
+        state_class = "ready"
+    st.markdown(
+        f'<div class="ai-status {state_class}">{html.escape(label)}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def call_llm(
@@ -1588,6 +1918,7 @@ def starter_knowledge() -> list[dict[str, Any]]:
 
 def initialize_state() -> None:
     defaults: dict[str, Any] = {
+        "active_section": HOME_SECTION,
         "documents": [],
         "doc_analysis": None,
         "document_text": "",
@@ -1639,13 +1970,12 @@ def initialize_state() -> None:
 
 
 def render_document_module(config: LLMConfig) -> None:
-    st.markdown("## Анализ документов и ТЗ")
-    st.markdown(
-        '<p class="section-intro">Загрузите комплект материалов: система проверит структуру, '
-        "найдёт неоднозначные требования и сформирует план исправлений.</p>",
-        unsafe_allow_html=True,
+    render_section_header(
+        "Анализ документов и ТЗ",
+        "Проверяет комплектность, риски и неоднозначные требования в проектных материалах.",
     )
 
+    render_step("Шаг 1", "Загрузка")
     files = st.file_uploader(
         "Документы проекта",
         type=["txt", "md", "pdf"],
@@ -1691,67 +2021,75 @@ def render_document_module(config: LLMConfig) -> None:
     documents = st.session_state.documents
     text = st.session_state.document_text
     if not text:
-        st.info("После загрузки файла здесь появится кнопка интеллектуального аудита.")
+        st.info("Начните с загрузки TXT, Markdown или PDF с текстовым слоем.")
         return
 
-    left, right = st.columns([1, 2])
-    with left:
-        run_audit = st.button(
-            "Запустить ИИ-аудит",
-            type="primary",
-            width="stretch",
-            disabled=not llm_ready(config),
+    render_step("Шаг 2", "Параметры")
+    with st.expander("Параметры проверки", expanded=False):
+        analysis_mode = st.radio(
+            "Способ проверки",
+            ["Структурная проверка", "ИИ-аудит"],
+            index=1 if llm_ready(config) else 0,
+            horizontal=True,
+            key="document_analysis_mode",
         )
-    with right:
         if not llm_ready(config):
-            st.warning("Настройте модель в боковой панели. Ниже можно запустить базовую проверку.")
-        else:
-            st.caption("Модель не принимает финальных решений вместо преподавателя или эксперта.")
+            st.caption(
+                "ИИ-аудит недоступен без настроенной модели. "
+                "Структурная проверка работает без ключа."
+            )
 
-    run_fallback = st.button(
-        "Быстрая структурная проверка",
+    run_analysis = st.button(
+        (
+            "Запустить ИИ-аудит"
+            if analysis_mode == "ИИ-аудит"
+            else "Запустить структурную проверку"
+        ),
+        type="primary",
         width="stretch",
-        help="Работает без языковой модели по ключевым словам.",
+        disabled=analysis_mode == "ИИ-аудит" and not llm_ready(config),
     )
-    if run_fallback:
-        fallback = heuristic_document_audit(text, documents)
-        st.session_state.doc_analysis = fallback
-        st.toast("Структурная проверка завершена.")
 
-    if run_audit:
-        prompt_text, truncated = trim_document(text)
-        fallback = heuristic_document_audit(text, documents)
-        st.session_state.doc_truncated = truncated
-        with st.spinner("Модель проверяет комплектность, требования и риски…"):
-            try:
-                raw = call_llm(
-                    document_prompt(prompt_text, st.session_state.doc_source_files),
-                    config,
-                    system_prompt=(
-                        "Ты строгий, но полезный аналитик проектной документации. "
-                        "Не выдумывай факты и всегда возвращай валидный JSON."
-                    ),
-                    max_tokens=config.max_tokens,
-                    json_mode=True,
-                )
-                ai_result = parse_json_object(raw)
-                if ai_result is None:
-                    st.warning(
-                        "Модель вернула ответ не в JSON. Показана структурная проверка "
-                        "с кратким ответом модели."
+    if run_analysis:
+        if analysis_mode == "Структурная проверка":
+            fallback = heuristic_document_audit(text, documents)
+            st.session_state.doc_analysis = fallback
+            st.toast("Структурная проверка завершена.")
+        else:
+            prompt_text, truncated = trim_document(text)
+            fallback = heuristic_document_audit(text, documents)
+            st.session_state.doc_truncated = truncated
+            with st.spinner("Модель проверяет комплектность, требования и риски…"):
+                try:
+                    raw = call_llm(
+                        document_prompt(prompt_text, st.session_state.doc_source_files),
+                        config,
+                        system_prompt=(
+                            "Ты строгий, но полезный аналитик проектной документации. "
+                            "Не выдумывай факты и всегда возвращай валидный JSON."
+                        ),
+                        max_tokens=config.max_tokens,
+                        json_mode=True,
                     )
-                    fallback["executive_summary"] = raw[:1200]
-                    ai_result = fallback
-                st.session_state.doc_analysis = normalize_document_analysis(ai_result, fallback)
-            except LLMError as exc:
-                st.error(str(exc))
-                st.session_state.doc_analysis = fallback
+                    ai_result = parse_json_object(raw)
+                    if ai_result is None:
+                        st.warning(
+                            "Модель вернула ответ не в JSON. Показана структурная проверка "
+                            "с кратким ответом модели."
+                        )
+                        fallback["executive_summary"] = raw[:1200]
+                        ai_result = fallback
+                    st.session_state.doc_analysis = normalize_document_analysis(
+                        ai_result, fallback
+                    )
+                except LLMError as exc:
+                    st.error(str(exc))
+                    st.session_state.doc_analysis = fallback
 
     analysis = st.session_state.doc_analysis
     if not analysis:
         return
 
-    st.divider()
     metric_cols = st.columns(3)
     metric_cols[0].metric("Комплектность", f"{analysis.get('completeness_score', 0)}/100")
     metric_cols[1].metric("Рисков", len(analysis.get("risks", [])))
@@ -1759,23 +2097,24 @@ def render_document_module(config: LLMConfig) -> None:
         1 for risk in analysis.get("risks", []) if str(risk.get("level", "")).lower() == "high"
     )
     metric_cols[2].metric("Критичных", high_risks)
-    st.progress(
-        max(0, min(100, int(analysis.get("completeness_score", 0)))) / 100,
-        text="Оценка комплектности",
-    )
     st.info(analysis.get("executive_summary", "Краткий вывод не сформирован."))
 
-    risks = analysis.get("risks", [])
-    if risks:
+    with st.expander("Подробный отчёт аудита", expanded=False):
+        st.progress(
+            max(0, min(100, int(analysis.get("completeness_score", 0)))) / 100,
+            text="Оценка комплектности",
+        )
+        risks = analysis.get("risks", [])
         st.markdown("### Риски и пробелы")
-        for risk in risks:
-            risk_card(risk)
-    else:
-        st.success("Явных рисков по заданным правилам не найдено.")
+        if risks:
+            for risk in risks:
+                risk_card(risk)
+        else:
+            st.success("Явных рисков по заданным правилам не найдено.")
 
-    completeness = analysis.get("completeness", [])
-    if completeness:
-        with st.expander("Карта комплектности", expanded=False):
+        completeness = analysis.get("completeness", [])
+        if completeness:
+            st.markdown("### Карта комплектности")
             completeness_df = pd.DataFrame(completeness)
             rename_map = {
                 "section": "Раздел",
@@ -1794,16 +2133,17 @@ def render_document_module(config: LLMConfig) -> None:
                 )
             st.dataframe(completeness_df, hide_index=True, width="stretch")
 
-    rec_col, question_col = st.columns(2)
-    with rec_col:
-        st.markdown("### Что улучшить")
-        for recommendation in analysis.get("recommendations", []):
-            st.markdown(f"- {recommendation}")
-    with question_col:
-        st.markdown("### Вопросы автору")
-        for question in analysis.get("questions_to_author", []):
-            st.markdown(f"- {question}")
+        rec_col, question_col = st.columns(2)
+        with rec_col:
+            st.markdown("### Что улучшить")
+            for recommendation in analysis.get("recommendations", []):
+                st.markdown(f"- {recommendation}")
+        with question_col:
+            st.markdown("### Вопросы автору")
+            for question in analysis.get("questions_to_author", []):
+                st.markdown(f"- {question}")
 
+    risks = analysis.get("risks", [])
     if st.button("Добавить критические риски в CRM", width="stretch"):
         added = 0
         for risk in risks:
@@ -2056,41 +2396,19 @@ def normalize_mentor_result(
 
 
 def render_mentor_module(config: LLMConfig) -> None:
-    st.markdown("### Оценка проекта")
-    st.markdown(
-        '<p class="section-intro">Это быстрый продуктовый чек-лист. Он помогает понять, '
-        "кому нужен продукт, какую проблему он решает, хватает ли данных для защиты "
-        "и что исправить в первую очередь.</p>",
-        unsafe_allow_html=True,
+    render_section_header(
+        "Ментор проекта",
+        "Оценивает идею, пользователя, ценность ИИ и готовность MVP к защите.",
     )
     st.info(
         "Сейчас в форме заполнен демонстрационный проект **NormaCheck AI**. "
         "Это не результаты ваших документов и не оценка университета. Замените поля "
         "данными своего проекта и нажмите «Оценить проект»."
     )
-    with st.expander("Как читать эту вкладку", expanded=False):
-        st.markdown(
-            """
-            **Ментор не принимает финального решения.** Он проверяет только то, что
-            вы ввели в форму, и показывает сильные места, риски и следующие действия.
-
-            - `0–49` — идею нужно конкретизировать;
-            - `50–69` — рабочая основа, но есть продуктовые пробелы;
-            - `70–84` — хорошая готовность к дальнейшей разработке;
-            - `85–100` — сильная логика, можно переходить к проверке на пользователях.
-
-            Быстрая оценка работает без языковой модели и не нагружает ноутбук.
-            Дополнительный анализ моделью включайте только при необходимости.
-            """
-        )
-        criterion_rows = [
-            {"Критерий": label, "Что проверяется": MENTOR_CRITERIA_HELP[key]}
-            for key, label in MENTOR_CRITERIA.items()
-        ]
-        st.dataframe(pd.DataFrame(criterion_rows), hide_index=True, width="stretch")
     profile = st.session_state.project_profile
 
     with st.form("project_review_form"):
+        render_step("Шаг 1", "Данные проекта")
         col_a, col_b = st.columns(2)
         with col_a:
             name = st.text_input(
@@ -2104,6 +2422,19 @@ def render_mentor_module(config: LLMConfig) -> None:
                 height=105,
                 help="Укажите конкретных пользователей, а не «все люди».",
             )
+        with col_b:
+            goal = st.text_area(
+                "Цель и измеримый эффект",
+                value=profile.get("goal", ""),
+                height=105,
+                help="Например: сократить проверку с 60 до 20 минут.",
+            )
+        functions = st.text_area(
+            "Функции MVP — по одной на строку",
+            value=profile.get("functions", ""),
+            height=150,
+        )
+        with st.expander("Шаг 2 · Параметры оценки", expanded=False):
             stage = st.selectbox(
                 "Стадия проекта",
                 ["Идея", "MVP", "Тестирование", "Готов к защите"],
@@ -2116,37 +2447,38 @@ def render_mentor_module(config: LLMConfig) -> None:
                     else 1
                 ),
             )
-        with col_b:
-            goal = st.text_area(
-                "Цель и измеримый эффект",
-                value=profile.get("goal", ""),
-                height=105,
-                help="Например: сократить проверку с 60 до 20 минут.",
-            )
             constraints = st.text_area(
                 "Ограничения",
                 value=profile.get("constraints", ""),
-                height=105,
+                height=95,
                 help="Сроки, состав команды, бюджет и технические ограничения.",
             )
-        functions = st.text_area(
-            "Функции MVP — по одной на строку",
-            value=profile.get("functions", ""),
-            height=150,
-        )
-        use_model = st.checkbox(
-            "Дополнить оценку языковой моделью",
-            value=config.mode == RUNTIME_MODE_CLOUD and llm_ready(config),
-            disabled=not llm_ready(config),
-            help=(
-                "Быстрая оценка по правилам выполняется сразу. Модель может дать "
-                "более подробный текст, но локальный запуск способен занять время."
-            ),
-        )
-        if config.mode == RUNTIME_MODE_LOCAL and llm_ready(config):
+            use_model = st.checkbox(
+                "Дополнить оценку языковой моделью",
+                value=config.mode == RUNTIME_MODE_CLOUD and llm_ready(config),
+                disabled=not llm_ready(config),
+                help=(
+                    "Быстрая оценка по правилам выполняется сразу. Модель может дать "
+                    "более подробный текст, но локальный запуск способен занять время."
+                ),
+            )
+            if config.mode == RUNTIME_MODE_LOCAL and llm_ready(config):
+                st.caption(
+                    "Для быстрой работы оставьте модель выключенной. Локальная "
+                    "vision-модель может загружать ноутбук и выполняться дольше."
+                )
             st.caption(
-                "Для быстрой работы оставьте модель выключенной. Локальная vision-модель "
-                "может загружать ноутбук и выполняться дольше."
+                "0–49 — нужна конкретизация; 50–69 — рабочая основа; "
+                "70–84 — хорошая готовность; 85–100 — сильная логика."
+            )
+            criterion_rows = [
+                {"Критерий": label, "Что проверяется": MENTOR_CRITERIA_HELP[key]}
+                for key, label in MENTOR_CRITERIA.items()
+            ]
+            st.dataframe(
+                pd.DataFrame(criterion_rows),
+                hide_index=True,
+                width="stretch",
             )
         submitted = st.form_submit_button(
             "Получить оценку проекта",
@@ -2212,7 +2544,6 @@ def render_mentor_module(config: LLMConfig) -> None:
         st.warning(st.session_state.mentor_error)
     if st.session_state.mentor_mode:
         st.caption(f"Источник результата: {st.session_state.mentor_mode}.")
-    st.divider()
     score = max(0, min(100, int(result.get("overall_score", 0))))
     band = mentor_score_band(score)
     score_col, verdict_col = st.columns([1, 3])
@@ -2228,14 +2559,6 @@ def render_mentor_module(config: LLMConfig) -> None:
         )
     st.info(f"**Что означает {score}/100:** {band['description']}")
 
-    scores = result.get("scores", {})
-    score_columns = st.columns(3)
-    for index, (key, label) in enumerate(MENTOR_CRITERIA.items()):
-        value = int(scores.get(key, 0))
-        with score_columns[index % 3]:
-            st.metric(label, f"{value}/10", help=MENTOR_CRITERIA_HELP[key])
-            st.progress(value / 10)
-
     action_plan = mentor_action_plan(result)
     if action_plan:
         st.markdown("### Что сделать в первую очередь")
@@ -2246,26 +2569,36 @@ def render_mentor_module(config: LLMConfig) -> None:
             "оценка преподавателя или заказчика."
         )
 
-    strength_col, weakness_col = st.columns(2)
-    with strength_col:
-        st.markdown("### Сильные стороны")
-        for item in result.get("strengths", []):
-            st.markdown(f"- {item}")
-        st.markdown("### Границы MVP")
-        for item in result.get("mvp_scope", []):
-            st.markdown(f"- {item}")
-    with weakness_col:
-        st.markdown("### Слабые места")
-        for item in result.get("weaknesses", []):
-            st.markdown(f"- {item}")
-        st.markdown("### Риски")
-        for risk in result.get("risks", []):
-            if isinstance(risk, dict):
-                st.markdown(
-                    f"- **{risk.get('title', 'Риск')}** — {risk.get('mitigation', '—')}"
-                )
-            else:
-                st.markdown(f"- {risk}")
+    with st.expander("Подробная оценка", expanded=False):
+        scores = result.get("scores", {})
+        score_columns = st.columns(3)
+        for index, (key, label) in enumerate(MENTOR_CRITERIA.items()):
+            value = int(scores.get(key, 0))
+            with score_columns[index % 3]:
+                st.metric(label, f"{value}/10", help=MENTOR_CRITERIA_HELP[key])
+                st.progress(value / 10)
+
+        strength_col, weakness_col = st.columns(2)
+        with strength_col:
+            st.markdown("### Сильные стороны")
+            for item in result.get("strengths", []):
+                st.markdown(f"- {item}")
+            st.markdown("### Границы MVP")
+            for item in result.get("mvp_scope", []):
+                st.markdown(f"- {item}")
+        with weakness_col:
+            st.markdown("### Слабые места")
+            for item in result.get("weaknesses", []):
+                st.markdown(f"- {item}")
+            st.markdown("### Риски")
+            for risk in result.get("risks", []):
+                if isinstance(risk, dict):
+                    st.markdown(
+                        f"- **{risk.get('title', 'Риск')}** — "
+                        f"{risk.get('mitigation', '—')}"
+                    )
+                else:
+                    st.markdown(f"- {risk}")
 
     if result.get("experiment"):
         st.info(f"Проверочный эксперимент: {result['experiment']}")
@@ -2432,23 +2765,35 @@ def student_prompt(question: str, sources: list[dict[str, Any]]) -> str:
 
 
 def render_student_module(config: LLMConfig) -> None:
-    st.markdown("### Ответы по базе знаний")
-    st.markdown(
-        '<p class="section-intro">Чат отвечает по вашей базе знаний и честно сообщает, '
-        "если официальный источник ещё не загружен.</p>",
-        unsafe_allow_html=True,
+    render_section_header(
+        "База знаний",
+        "Отвечает на вопросы только по встроенным и добавленным материалам.",
     )
 
-    knowledge_col, chat_col = st.columns([1, 2.35], gap="large")
-    with knowledge_col:
-        st.markdown("### База знаний")
+    render_step("Шаг 1", "Ввод вопроса")
+    question = st.text_area(
+        "Вопрос",
+        placeholder="Например: что входит в паспорт команды или как подготовить демо?",
+        height=92,
+        key="student_question",
+    )
+
+    render_step("Шаг 2", "Источники и параметры")
+    with st.expander("Источники и материалы", expanded=False):
         custom_count = sum(
             1 for document in st.session_state.knowledge_docs if not document.get("builtin")
         )
-        st.metric("Источников", len(st.session_state.knowledge_docs))
-        st.caption(f"Пользовательских материалов: {custom_count}")
-
-        with st.expander("Добавить файлы", expanded=False):
+        st.caption(
+            f"Доступно источников: {len(st.session_state.knowledge_docs)} · "
+            f"пользовательских: {custom_count}"
+        )
+        source_action = st.radio(
+            "Действие",
+            ["Добавить файлы", "Добавить заметку", "Управление источниками"],
+            horizontal=True,
+            key="knowledge_source_action",
+        )
+        if source_action == "Добавить файлы":
             kb_files = st.file_uploader(
                 "Регламент, расписание или инструкция",
                 type=["txt", "md", "pdf"],
@@ -2477,7 +2822,7 @@ def render_student_module(config: LLMConfig) -> None:
                     added += 1
                 st.toast(f"Добавлено источников: {added}" if added else "Дубликатов не добавлено.")
 
-        with st.expander("Добавить заметку", expanded=False):
+        elif source_action == "Добавить заметку":
             note_title = st.text_input("Название", key="kb_note_title")
             note_tags = st.text_input(
                 "Теги",
@@ -2501,101 +2846,104 @@ def render_student_module(config: LLMConfig) -> None:
                     )
                     st.toast("Заметка добавлена.")
 
-        with st.expander("Источники", expanded=False):
+        else:
             for document in st.session_state.knowledge_docs:
                 badge = "встроенный" if document.get("builtin") else "пользовательский"
                 st.markdown(f"- **{document['title']}** · {badge}")
+            if st.button("Удалить добавленные материалы", width="stretch"):
+                st.session_state.knowledge_docs = [
+                    document
+                    for document in st.session_state.knowledge_docs
+                    if document.get("builtin")
+                ]
+                st.toast("Пользовательские материалы удалены.")
 
-        if st.button("Удалить добавленные материалы", width="stretch"):
-            st.session_state.knowledge_docs = [
-                document
-                for document in st.session_state.knowledge_docs
-                if document.get("builtin")
-            ]
-            st.toast("Пользовательские материалы удалены.")
+    ask = st.button(
+        "Найти ответ",
+        type="primary",
+        width="stretch",
+        disabled=not question.strip(),
+    )
+    if not question.strip():
+        st.info("Введите вопрос о регламенте, расписании или проектной инструкции.")
 
-    with chat_col:
-        header_col, clear_col = st.columns([2, 1])
-        header_col.markdown("### Диалог")
-        if clear_col.button("Очистить чат", width="stretch"):
-            st.session_state.chat_messages = [
-                {
-                    "role": "assistant",
-                    "content": "Диалог очищен. Задайте новый вопрос по базе знаний.",
-                    "sources": [],
-                }
-            ]
-            st.rerun()
-
-        for message in st.session_state.chat_messages:
-            with st.chat_message(message["role"]):
-                st.markdown(message["content"])
-                if message.get("sources"):
-                    tags = "".join(
-                        f'<span class="source-tag">{html.escape(source)}</span>'
-                        for source in message["sources"]
-                    )
-                    st.markdown(tags, unsafe_allow_html=True)
-
-        question = st.chat_input(
-            "Например: что входит в паспорт команды или как подготовить демо?",
-            key="student_question",
+    if ask and question.strip():
+        st.session_state.chat_messages.append(
+            {"role": "user", "content": question, "sources": []}
         )
-        if question:
-            st.session_state.chat_messages.append(
-                {"role": "user", "content": question, "sources": []}
-            )
-            sources = retrieve_knowledge(question)
-            source_titles = [document["title"] for document in sources]
-            if not llm_ready(config):
-                if sources:
-                    excerpts = "\n\n".join(
-                        f"**{document['title']}**\n\n{document['content'][:900]}"
-                        for document in sources[:2]
-                    )
-                    answer = (
-                        "Модель не настроена, поэтому показываю релевантные фрагменты "
-                        f"из базы знаний:\n\n{excerpts}"
-                    )
-                else:
-                    answer = (
-                        "В базе знаний нет подходящего фрагмента. Добавьте актуальный "
-                        "регламент, расписание или инструкцию."
-                    )
+        sources = retrieve_knowledge(question)
+        source_titles = [document["title"] for document in sources]
+        if not llm_ready(config):
+            if sources:
+                excerpts = "\n\n".join(
+                    f"**{document['title']}**\n\n{document['content'][:900]}"
+                    for document in sources[:2]
+                )
+                answer = (
+                    "Модель не настроена, поэтому показываю релевантные фрагменты "
+                    f"из базы знаний:\n\n{excerpts}"
+                )
             else:
-                with st.spinner("Ищу ответ в источниках…"):
-                    try:
-                        answer = call_llm(
-                            student_prompt(question, sources),
-                            config,
-                            system_prompt=(
-                                "Ты студенческий ассистент. Никогда не выдумывай официальные "
-                                "правила, даты и имена. Опирайся только на переданный контекст."
-                            ),
+                answer = (
+                    "В базе знаний нет подходящего фрагмента. Добавьте актуальный "
+                    "регламент, расписание или инструкцию."
+                )
+        else:
+            with st.spinner("Ищу ответ в источниках…"):
+                try:
+                    answer = call_llm(
+                        student_prompt(question, sources),
+                        config,
+                        system_prompt=(
+                            "Ты студенческий ассистент. Никогда не выдумывай официальные "
+                            "правила, даты и имена. Опирайся только на переданный контекст."
+                        ),
+                    )
+                except LLMError as exc:
+                    if sources:
+                        excerpts = "\n\n".join(
+                            f"**{document['title']}**\n\n{document['content'][:900]}"
+                            for document in sources[:2]
                         )
-                    except LLMError as exc:
-                        if sources:
-                            excerpts = "\n\n".join(
-                                f"**{document['title']}**\n\n{document['content'][:900]}"
-                                for document in sources[:2]
-                            )
-                            answer = (
-                                f"Модель недоступна: {exc}\n\n"
-                                f"Показываю найденные фрагменты базы знаний:\n\n{excerpts}"
-                            )
-                        else:
-                            answer = (
-                                f"Модель недоступна: {exc}\n\n"
-                                "Подходящих источников в базе знаний также не найдено."
-                            )
-            st.session_state.chat_messages.append(
-                {
-                    "role": "assistant",
-                    "content": answer,
-                    "sources": source_titles,
-                }
-            )
-            st.rerun()
+                        answer = (
+                            f"Модель недоступна: {exc}\n\n"
+                            f"Показываю найденные фрагменты базы знаний:\n\n{excerpts}"
+                        )
+                    else:
+                        answer = (
+                            f"Модель недоступна: {exc}\n\n"
+                            "Подходящих источников в базе знаний также не найдено."
+                        )
+        st.session_state.chat_messages.append(
+            {
+                "role": "assistant",
+                "content": answer,
+                "sources": source_titles,
+            }
+        )
+        st.rerun()
+
+    header_col, clear_col = st.columns([3, 1])
+    header_col.markdown("### Диалог")
+    if clear_col.button("Очистить чат", width="stretch"):
+        st.session_state.chat_messages = [
+            {
+                "role": "assistant",
+                "content": "Диалог очищен. Задайте новый вопрос по базе знаний.",
+                "sources": [],
+            }
+        ]
+        st.rerun()
+
+    for message in st.session_state.chat_messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if message.get("sources"):
+                tags = "".join(
+                    f'<span class="source-tag">{html.escape(source)}</span>'
+                    for source in message["sources"]
+                )
+                st.markdown(tags, unsafe_allow_html=True)
 
 
 def render_assistant_task_closer() -> None:
@@ -2937,15 +3285,70 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
 
 
 def render_crm_module() -> None:
-    st.markdown("## Бизнес-автоматизация и CRM")
-    st.markdown(
-        '<p class="section-intro">Задачи из аудита и рекомендаций ИИ-помощника попадают '
-        "в единый план. Цвет карточки показывает срочность по сроку, а готовность "
-        "рассчитывается с учётом статуса и приоритета.</p>",
-        unsafe_allow_html=True,
+    render_section_header(
+        "Задачи",
+        "Собирает работу из проверок и рекомендаций в единый план проекта.",
     )
 
     tasks = st.session_state.tasks
+    render_step("Шаг 1", "Новая задача")
+    with st.form("new_task_form", clear_on_submit=True):
+        task_col_1, task_col_2 = st.columns(2)
+        with task_col_1:
+            new_title = st.text_input("Задача")
+        with task_col_2:
+            new_owner = st.text_input("Ответственный", value="Команда")
+
+        with st.expander("Шаг 2 · Параметры задачи", expanded=False):
+            param_col_1, param_col_2 = st.columns(2)
+            with param_col_1:
+                new_module = st.selectbox(
+                    "Модуль",
+                    [
+                        "Общая работа",
+                        "Документы",
+                        "Проверка чертежей",
+                        "ИИ-помощник",
+                        "Интерфейс",
+                        "Тестирование",
+                        "Защита",
+                    ],
+                )
+                new_status = st.selectbox("Статус", TASK_STATUSES)
+            with param_col_2:
+                new_priority = st.selectbox("Приоритет", TASK_PRIORITIES, index=1)
+                new_due = st.date_input("Срок", value=date.today() + timedelta(days=7))
+            new_estimate = st.number_input(
+                "Оценка, часов",
+                min_value=0.0,
+                max_value=200.0,
+                value=2.0,
+                step=0.5,
+            )
+
+        submitted = st.form_submit_button(
+            "Добавить задачу",
+            type="primary",
+            width="stretch",
+        )
+    if submitted:
+        if not new_title.strip():
+            st.error("Название задачи не может быть пустым.")
+        elif add_task(
+            title=new_title,
+            owner=new_owner,
+            module=new_module,
+            priority=new_priority,
+            status=new_status,
+            due_days=max(0, (new_due - date.today()).days),
+            source="Вручную",
+        ):
+            st.session_state.tasks[-1]["estimate_hours"] = float(new_estimate)
+            st.toast("Задача добавлена.")
+            st.rerun()
+        else:
+            st.warning("Такая задача уже существует.")
+
     readiness, done, overdue = readiness_metrics(tasks)
     urgency = urgency_counts(tasks)
     urgent_count = urgency["overdue"] + urgency["today"] + urgency["urgent"]
@@ -2975,54 +3378,6 @@ def render_crm_module() -> None:
     )
     st.progress(readiness / 100, text="Взвешенный прогресс проекта")
 
-    with st.expander("Добавить задачу", expanded=False):
-        with st.form("new_task_form", clear_on_submit=True):
-            col_1, col_2, col_3 = st.columns(3)
-            with col_1:
-                new_title = st.text_input("Задача")
-                new_owner = st.text_input("Ответственный", value="Команда")
-            with col_2:
-                new_module = st.selectbox(
-                    "Модуль",
-                    [
-                        "Общая работа",
-                        "Документы",
-                        "Проверка чертежей",
-                        "ИИ-помощник",
-                        "Интерфейс",
-                        "Тестирование",
-                        "Защита",
-                    ],
-                )
-                new_status = st.selectbox("Статус", TASK_STATUSES)
-            with col_3:
-                new_priority = st.selectbox("Приоритет", TASK_PRIORITIES, index=1)
-                new_due = st.date_input("Срок", value=date.today() + timedelta(days=7))
-            new_estimate = st.number_input(
-                "Оценка, часов",
-                min_value=0.0,
-                max_value=200.0,
-                value=2.0,
-                step=0.5,
-            )
-            if st.form_submit_button("Добавить", width="stretch"):
-                if not new_title.strip():
-                    st.error("Название задачи не может быть пустым.")
-                elif add_task(
-                    title=new_title,
-                    owner=new_owner,
-                    module=new_module,
-                    priority=new_priority,
-                    status=new_status,
-                    due_days=max(0, (new_due - date.today()).days),
-                    source="Вручную",
-                ):
-                    st.session_state.tasks[-1]["estimate_hours"] = float(new_estimate)
-                    st.toast("Задача добавлена.")
-                    st.rerun()
-                else:
-                    st.warning("Такая задача уже существует.")
-
     view = st.radio(
         "Представление",
         ["Канбан", "Таблица"],
@@ -3034,59 +3389,58 @@ def render_crm_module() -> None:
     else:
         render_task_editor(tasks)
 
-    st.divider()
-    export_col, import_col = st.columns(2)
-    dataframe = task_dataframe(tasks)
-    with export_col:
-        csv_bytes = dataframe.to_csv(index=False).encode("utf-8-sig")
-        st.download_button(
-            "Экспорт задач CSV",
-            data=csv_bytes,
-            file_name="project_tasks.csv",
-            mime="text/csv",
-            width="stretch",
-        )
-    with import_col:
-        with st.expander("Импорт CSV"):
-            task_csv = st.file_uploader(
-                "CSV с колонками задач",
-                type=["csv"],
-                key="task_csv",
-            )
-            if task_csv is not None and st.button(
-                "Импортировать",
-                width="stretch",
-                key="import_tasks_button",
-            ):
-                try:
-                    raw = task_csv.getvalue()
-                    try:
-                        imported = pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")
-                    except UnicodeDecodeError:
-                        imported = pd.read_csv(io.BytesIO(raw), encoding="cp1251")
-                    if "Задача" not in imported.columns:
-                        raise ValueError("CSV должен содержать колонку «Задача».")
-                    added = 0
-                    for _, row in imported.iterrows():
-                        title = str(row.get("Задача", "")).strip()
-                        if not title or title.lower() == "nan":
-                            continue
-                        if add_task(
-                            title=title,
-                            owner=str(row.get("Ответственный", "Команда")),
-                            module=str(row.get("Модуль", "Общая работа")),
-                            priority=str(row.get("Приоритет", "Средний")),
-                            status=str(row.get("Статус", "Бэклог")),
-                            source="CSV-импорт",
-                        ):
-                            added += 1
-                    st.toast(f"Импортировано задач: {added}")
-                    if added:
-                        st.rerun()
-                except Exception as exc:
-                    st.error(f"Не удалось импортировать CSV: {exc}")
+    with st.expander("Завершить задачу", expanded=False):
+        render_assistant_task_closer()
 
-    with st.expander("Структура учёта задач"):
+    dataframe = task_dataframe(tasks)
+    csv_bytes = dataframe.to_csv(index=False).encode("utf-8-sig")
+    st.download_button(
+        "Экспорт задач CSV",
+        data=csv_bytes,
+        file_name="project_tasks.csv",
+        mime="text/csv",
+        width="stretch",
+    )
+    with st.expander("Импорт CSV", expanded=False):
+        task_csv = st.file_uploader(
+            "CSV с колонками задач",
+            type=["csv"],
+            key="task_csv",
+        )
+        if task_csv is not None and st.button(
+            "Импортировать",
+            width="stretch",
+            key="import_tasks_button",
+        ):
+            try:
+                raw = task_csv.getvalue()
+                try:
+                    imported = pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")
+                except UnicodeDecodeError:
+                    imported = pd.read_csv(io.BytesIO(raw), encoding="cp1251")
+                if "Задача" not in imported.columns:
+                    raise ValueError("CSV должен содержать колонку «Задача».")
+                added = 0
+                for _, row in imported.iterrows():
+                    title = str(row.get("Задача", "")).strip()
+                    if not title or title.lower() == "nan":
+                        continue
+                    if add_task(
+                        title=title,
+                        owner=str(row.get("Ответственный", "Команда")),
+                        module=str(row.get("Модуль", "Общая работа")),
+                        priority=str(row.get("Приоритет", "Средний")),
+                        status=str(row.get("Статус", "Бэклог")),
+                        source="CSV-импорт",
+                    ):
+                        added += 1
+                st.toast(f"Импортировано задач: {added}")
+                if added:
+                    st.rerun()
+            except Exception as exc:
+                st.error(f"Не удалось импортировать CSV: {exc}")
+
+    with st.expander("Структура учёта задач", expanded=False):
         st.code(
             "ID | Задача | Ответственный | Модуль | Статус | Приоритет | "
             "Срок | Срочность | Оценка, ч | Источник",
@@ -4101,12 +4455,11 @@ def drawing_crm_priority(severity: str, selected_priority: str) -> str:
 
 
 def render_drawing_module(config: LLMConfig) -> None:
-    st.markdown("## Проверка архитектурного чертежа")
-    st.markdown(
-        '<p class="section-intro">Загрузите план, выберите тип проверки и получите '
-        "нормативные замечания с цветовой локализацией непосредственно на чертеже.</p>",
-        unsafe_allow_html=True,
+    render_section_header(
+        "Проверка архитектурного чертежа",
+        "Находит замечания на плане и показывает их поверх исходного изображения.",
     )
+    render_step("Шаг 1", "Загрузка чертежа")
     uploaded = st.file_uploader(
         "Архитектурный чертёж",
         type=["png", "jpg", "jpeg", "pdf"],
@@ -4148,7 +4501,44 @@ def render_drawing_module(config: LLMConfig) -> None:
         return
     image = Image.open(io.BytesIO(drawing["png_bytes"])).convert("RGB")
 
-    with st.expander("Нормативная база СН РК / СП РК", expanded=False):
+    st.image(
+        image,
+        caption=(
+            f"{uploaded.name} · {drawing['width']}×{drawing['height']} px · "
+            f"{drawing['extraction_mode']}"
+        ),
+        width="stretch",
+    )
+    if drawing["width"] > drawing["height"] * 1.25:
+        st.caption(
+            "Если на листе несколько планов, загрузите каждый этаж отдельным "
+            "изображением — это заметно повышает точность."
+        )
+
+    render_step("Шаг 2", "Параметры")
+    with st.expander("Параметры проверки", expanded=False):
+        check_type_label = st.selectbox(
+            "Тип проверки",
+            list(DRAWING_CHECK_TYPES.values()),
+            index=3,
+            key="drawing_check_type",
+        )
+        check_type = next(
+            key for key, label in DRAWING_CHECK_TYPES.items() if label == check_type_label
+        )
+        context = st.text_area(
+            "Контекст чертежа",
+            placeholder=(
+                "Например: общественное здание, план 1-го этажа, "
+                "требуется проверить эвакуацию."
+            ),
+            key="drawing_context",
+            height=95,
+        )
+        scale_confirmed = st.checkbox(
+            "На чертеже указан масштаб или единицы измерения",
+            key="drawing_scale_confirmed",
+        )
         st.caption(
             "Формат: ДОКУМЕНТ | ПУНКТ | ТРЕБОВАНИЕ | ТИПЫ ЧЕРЕЗ ЗАПЯТУЮ. "
             "Встроенные строки являются демонстрационными: замените их официальными "
@@ -4164,53 +4554,18 @@ def render_drawing_module(config: LLMConfig) -> None:
             label_visibility="collapsed",
         )
 
-    preview_col, controls_col = st.columns([1.55, 1], gap="large")
-    with preview_col:
-        st.image(
-            image,
-            caption=(
-                f"{uploaded.name} · {drawing['width']}×{drawing['height']} px · "
-                f"{drawing['extraction_mode']}"
-            ),
-            width="stretch",
+    if not llm_ready(config):
+        st.warning("Для vision-проверки настройте Ollama или облачный API.")
+    elif config.mode == "local":
+        st.caption(
+            "Для Ollama требуется vision-модель, например `qwen2.5vl:3b` или `llava`."
         )
-        if drawing["width"] > drawing["height"] * 1.25:
-            st.caption(
-                "Если на листе несколько планов, загрузите каждый этаж отдельным "
-                "изображением — это заметно повышает точность."
-            )
-    with controls_col:
-        check_type_label = st.selectbox(
-            "Тип проверки",
-            list(DRAWING_CHECK_TYPES.values()),
-            index=3,
-            key="drawing_check_type",
-        )
-        check_type = next(
-            key for key, label in DRAWING_CHECK_TYPES.items() if label == check_type_label
-        )
-        context = st.text_area(
-            "Контекст чертежа",
-            placeholder="Например: общественное здание, план 1-го этажа, требуется проверить эвакуацию.",
-            key="drawing_context",
-            height=95,
-        )
-        scale_confirmed = st.checkbox(
-            "На чертеже указан масштаб или единицы измерения",
-            key="drawing_scale_confirmed",
-        )
-        if not llm_ready(config):
-            st.warning("Для vision-проверки настройте Ollama или облачный API.")
-        elif config.mode == "local":
-            st.caption(
-                "Для Ollama требуется vision-модель, например `qwen2.5vl:3b` или `llava`."
-            )
-        run_check = st.button(
-            "Проверить чертёж",
-            type="primary",
-            width="stretch",
-            disabled=not llm_ready(config),
-        )
+    run_check = st.button(
+        "Проверить чертёж",
+        type="primary",
+        width="stretch",
+        disabled=not llm_ready(config),
+    )
 
     norms = parse_drawing_norms(st.session_state.drawing_norms_text)
     if not norms:
@@ -4263,7 +4618,6 @@ def render_drawing_module(config: LLMConfig) -> None:
     if not analysis:
         return
 
-    st.divider()
     counts = analysis["counts"]
     analysis_failed = bool(analysis.get("analysis_failed"))
     score_cols = st.columns(4)
@@ -4279,9 +4633,8 @@ def render_drawing_module(config: LLMConfig) -> None:
     else:
         st.info(analysis["summary"])
 
-    overlay_col, findings_col = st.columns([1.45, 1], gap="large")
-    with overlay_col:
-        st.markdown("### Overlay")
+    crm_findings = drawing_crm_candidates(analysis["findings"])
+    with st.expander("Визуальный результат", expanded=True):
         st.markdown(
             """
             <div class="drawing-legend">
@@ -4296,113 +4649,107 @@ def render_drawing_module(config: LLMConfig) -> None:
             st.info("Overlay не создан, поскольку модель не вернула проверяемых зон.")
         elif st.session_state.drawing_overlay_bytes:
             st.image(st.session_state.drawing_overlay_bytes, width="stretch")
-            st.download_button(
-                "Скачать overlay PNG",
-                data=st.session_state.drawing_overlay_bytes,
-                file_name="drawing_check_overlay.png",
-                mime="image/png",
-                width="stretch",
-            )
-    with findings_col:
-        st.markdown("### Сводка проверки")
         st.caption(
             f"Тип: {analysis.get('drawing_type', 'не определён')} · "
             f"Масштаб: {'определён' if analysis.get('scale_detected') else 'не подтверждён'}"
         )
         if analysis.get("limitations"):
-            with st.expander("Ограничения анализа", expanded=True):
-                for limitation in analysis["limitations"]:
-                    st.markdown(f"- {limitation}")
-        crm_findings = drawing_crm_candidates(analysis["findings"])
-        if not analysis_failed and crm_findings:
-            error_count = sum(
-                1 for finding in crm_findings if finding["severity"] == "error"
+            st.markdown("**Ограничения анализа**")
+            for limitation in analysis["limitations"]:
+                st.markdown(f"- {limitation}")
+
+    with st.expander(
+        f"Детализированные замечания · {len(analysis['findings'])}",
+        expanded=False,
+    ):
+        for finding in analysis["findings"]:
+            render_drawing_card(finding)
+            if finding.get("bbox"):
+                st.caption(f"Локализация bbox: {finding['bbox']}")
+
+    if not analysis_failed and crm_findings:
+        error_count = sum(
+            1 for finding in crm_findings if finding["severity"] == "error"
+        )
+        warning_count = len(crm_findings) - error_count
+        with st.expander("Передать замечания в CRM", expanded=False):
+            st.caption(
+                f"К отправке: {len(crm_findings)}. "
+                f"Ошибок: {error_count}, предупреждений: {warning_count}."
             )
-            warning_count = len(crm_findings) - error_count
-            with st.expander("Передать замечания в CRM", expanded=False):
-                st.caption(
-                    f"К отправке: {len(crm_findings)}. "
-                    f"Ошибок: {error_count}, предупреждений: {warning_count}."
+            with st.form("drawing_to_crm_form"):
+                owner_choice = st.selectbox(
+                    "Кому назначить",
+                    DRAWING_CRM_OWNERS,
+                    key="drawing_crm_owner",
                 )
-                with st.form("drawing_to_crm_form"):
-                    owner_choice = st.selectbox(
-                        "Кому назначить",
-                        DRAWING_CRM_OWNERS,
-                        key="drawing_crm_owner",
+                custom_owner = ""
+                if owner_choice == "Другое":
+                    custom_owner = st.text_input(
+                        "Свой ответственный",
+                        placeholder="Например: BIM-координатор",
+                        key="drawing_crm_custom_owner",
                     )
-                    custom_owner = ""
-                    if owner_choice == "Другое":
-                        custom_owner = st.text_input(
-                            "Свой ответственный",
-                            placeholder="Например: BIM-координатор",
-                            key="drawing_crm_custom_owner",
+                priority_choice = st.selectbox(
+                    "Приоритет",
+                    [DRAWING_CRM_AUTO_PRIORITY, *TASK_PRIORITIES],
+                    key="drawing_crm_priority",
+                    help=(
+                        "«По важности замечания» назначит высокий приоритет ошибкам "
+                        "и средний предупреждениям."
+                    ),
+                )
+                default_due_days = 3 if error_count else 7
+                due_date = st.date_input(
+                    "Срок выполнения",
+                    value=date.today() + timedelta(days=default_due_days),
+                    key="drawing_crm_due_date",
+                )
+                st.caption(
+                    "Будут созданы отдельные задачи в CRM с источником "
+                    "«AI Drawing Checker». Одинаковые задачи повторно не добавляются."
+                )
+                submitted = st.form_submit_button(
+                    "Отправить в CRM",
+                    type="primary",
+                    width="stretch",
+                )
+
+            if submitted:
+                resolved_owner = (
+                    custom_owner.strip()
+                    if owner_choice == "Другое"
+                    else owner_choice
+                )
+                if not resolved_owner:
+                    st.error("Укажите ответственного за исправление замечаний.")
+                else:
+                    due_days = max(0, (due_date - date.today()).days)
+                    added = 0
+                    for finding in crm_findings:
+                        if add_task(
+                            title=f"Чертёж: {finding['title']}",
+                            owner=resolved_owner,
+                            module="Проверка чертежей",
+                            priority=drawing_crm_priority(
+                                finding["severity"],
+                                priority_choice,
+                            ),
+                            due_days=due_days,
+                            source="AI Drawing Checker",
+                        ):
+                            added += 1
+                    if added:
+                        st.success(
+                            f"В CRM отправлено задач: {added}. "
+                            f"Ответственный: {resolved_owner}. "
+                            f"Срок: {due_date.strftime('%d.%m.%Y')}."
                         )
-                    priority_choice = st.selectbox(
-                        "Приоритет",
-                        [DRAWING_CRM_AUTO_PRIORITY, *TASK_PRIORITIES],
-                        key="drawing_crm_priority",
-                        help=(
-                            "«По важности замечания» назначит высокий приоритет ошибкам "
-                            "и средний предупреждениям."
-                        ),
-                    )
-                    default_due_days = 3 if error_count else 7
-                    due_date = st.date_input(
-                        "Срок выполнения",
-                        value=date.today() + timedelta(days=default_due_days),
-                        key="drawing_crm_due_date",
-                    )
-                    st.caption(
-                        "Будут созданы отдельные задачи в CRM с источником "
-                        "«AI Drawing Checker». Одинаковые задачи повторно не добавляются."
-                    )
-                    submitted = st.form_submit_button(
-                        "Отправить в CRM",
-                        type="primary",
-                        width="stretch",
-                    )
-
-                if submitted:
-                    resolved_owner = (
-                        custom_owner.strip()
-                        if owner_choice == "Другое"
-                        else owner_choice
-                    )
-                    if not resolved_owner:
-                        st.error("Укажите ответственного за исправление замечаний.")
                     else:
-                        due_days = max(0, (due_date - date.today()).days)
-                        added = 0
-                        for finding in crm_findings:
-                            if add_task(
-                                title=f"Чертёж: {finding['title']}",
-                                owner=resolved_owner,
-                                module="Проверка чертежей",
-                                priority=drawing_crm_priority(
-                                    finding["severity"],
-                                    priority_choice,
-                                ),
-                                due_days=due_days,
-                                source="AI Drawing Checker",
-                            ):
-                                added += 1
-                        if added:
-                            st.success(
-                                f"В CRM отправлено задач: {added}. "
-                                f"Ответственный: {resolved_owner}. "
-                                f"Срок: {due_date.strftime('%d.%m.%Y')}."
-                            )
-                        else:
-                            st.info(
-                                "Эти замечания уже есть в CRM. "
-                                "Повторные задачи не создавались."
-                            )
-
-    st.markdown("### Детализированные замечания")
-    for finding in analysis["findings"]:
-        render_drawing_card(finding)
-        if finding.get("bbox"):
-            st.caption(f"Локализация bbox: {finding['bbox']}")
+                        st.info(
+                            "Эти замечания уже есть в CRM. "
+                            "Повторные задачи не создавались."
+                        )
 
     report = drawing_report_markdown(
         analysis,
@@ -4427,16 +4774,24 @@ def render_drawing_module(config: LLMConfig) -> None:
         pdf_report = None
         st.error(f"Не удалось сформировать PDF-отчёт: {exc}")
 
-    download_md, download_pdf = st.columns(2)
+    download_png, download_md, download_pdf = st.columns(3)
+    download_png.download_button(
+        "Скачать PNG",
+        data=st.session_state.drawing_overlay_bytes or b"",
+        file_name="drawing_check_overlay.png",
+        mime="image/png",
+        width="stretch",
+        disabled=not st.session_state.drawing_overlay_bytes,
+    )
     download_md.download_button(
-        "Скачать отчёт Markdown",
+        "Скачать Markdown",
         data=report.encode("utf-8"),
         file_name="ai_drawing_checker_report.md",
         mime="text/markdown",
         width="stretch",
     )
     download_pdf.download_button(
-        "Скачать PDF-отчёт",
+        "Скачать PDF",
         data=pdf_report or b"",
         file_name="ai_drawing_checker_report.pdf",
         mime="application/pdf",
@@ -4468,27 +4823,59 @@ def render_overview(config: LLMConfig) -> None:
         if config.mode == "local"
         else f"{config.provider} · {'настроен' if llm_ready(config) else 'нет ключа'}"
     )
-    columns = st.columns(4)
-    columns[0].metric(
-        "Готовность MVP",
-        f"{readiness:.0f}%",
-        f"{overdue} просрочено" if overdue else "без просрочек",
-    )
-    columns[1].metric(
-        "Аудит документов",
-        f"{doc_score}/100" if doc_score is not None else "Не запущен",
-    )
-    columns[2].metric(
-        "Проверка чертежа",
-        f"{drawing_score}/100" if drawing_score is not None else "Не запущен",
-    )
-    columns[3].metric(
-        "ИИ-помощник",
-        f"Ментор: {mentor_score}/100"
-        if mentor_score is not None
-        else f"{len(st.session_state.knowledge_docs)} источника",
-        help=provider_status,
-    )
+    with st.container(key="overview_metrics"):
+        columns = st.columns(5, gap="small")
+        columns[0].metric(
+            "Готовность MVP",
+            f"{readiness:.0f}%",
+            f"{overdue} просрочено" if overdue else "без просрочек",
+        )
+        columns[1].metric(
+            "Документы",
+            f"{doc_score}/100" if doc_score is not None else "Не запущен",
+        )
+        columns[2].metric(
+            "Чертежи",
+            f"{drawing_score}/100" if drawing_score is not None else "Не запущен",
+        )
+        columns[3].metric(
+            "Ментор",
+            f"{mentor_score}/100" if mentor_score is not None else "Не запущен",
+        )
+        columns[4].metric(
+            "База знаний",
+            len(st.session_state.knowledge_docs),
+            help=provider_status,
+        )
+
+
+def render_home(config: LLMConfig) -> None:
+    render_ai_status(config)
+    render_overview(config)
+    st.markdown("## Быстрый старт")
+    columns = st.columns(5, gap="small")
+    for column, (icon, title, description, section, key) in zip(
+        columns, QUICK_START_ITEMS
+    ):
+        with column:
+            with st.container(border=True, key=key):
+                st.markdown(
+                    f"""
+                    <div class="quick-card-head">
+                        <span class="quick-card-icon">{icon}</span>
+                        <strong>{html.escape(title)}</strong>
+                    </div>
+                    <p class="quick-card-description">{html.escape(description)}</p>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                st.button(
+                    "Открыть",
+                    key=f"open_{key}",
+                    width="stretch",
+                    on_click=navigate_to_section,
+                    args=(section,),
+                )
 
 
 def main() -> None:
@@ -4508,27 +4895,20 @@ def main() -> None:
     initialize_state()
     config = render_sidebar()
     render_header()
+    active_section = render_navigation()
 
-    overview_placeholder = st.empty()
-    tabs = st.tabs(
-        [
-            "📂 Документы",
-            "📐 Проверка чертежей",
-            "🏢 CRM и задачи",
-            "🤖 ИИ-помощник",
-        ]
-    )
-    with tabs[0]:
+    if active_section == HOME_SECTION:
+        render_home(config)
+    elif active_section == DOCUMENT_SECTION:
         render_document_module(config)
-    with tabs[1]:
+    elif active_section == DRAWING_SECTION:
         render_drawing_module(config)
-    with tabs[2]:
+    elif active_section == MENTOR_SECTION:
+        render_mentor_module(config)
+    elif active_section == KNOWLEDGE_SECTION:
+        render_student_module(config)
+    elif active_section == TASKS_SECTION:
         render_crm_module()
-    with tabs[3]:
-        render_ai_assistant_module(config)
-
-    with overview_placeholder.container():
-        render_overview(config)
 
 
 if __name__ == "__main__":
