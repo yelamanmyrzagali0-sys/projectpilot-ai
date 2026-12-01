@@ -973,6 +973,10 @@ def inject_styles() -> None:
                 width: 20% !important;
                 min-width: 0 !important;
             }
+            [data-testid="stToolbarActions"],
+            [data-testid="stMainMenu"] {
+                bottom: calc(4.1rem + env(safe-area-inset-bottom)) !important;
+            }
             .stApp .st-key-mobile_bottom_nav [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
             }
