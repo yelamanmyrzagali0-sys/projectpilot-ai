@@ -79,9 +79,9 @@ DRAWING_CHECK_SCOPES = {
     "full": "размеры, планировка, эвакуация, инсоляция, двери и окна",
 }
 DRAWING_SEVERITIES = {
-    "error": ("Ошибка", "#D9485F"),
-    "warning": ("Предупреждение", "#D99A19"),
-    "ok": ("Проверено", "#168A67"),
+    "error": ("Ошибка", "#D93F4C"),
+    "warning": ("Предупреждение", "#E8A317"),
+    "ok": ("Проверено", "#12A150"),
 }
 DRAWING_CRM_OWNERS = (
     "Архитектор",
@@ -98,55 +98,63 @@ DEFAULT_DRAWING_NORMS = """СН РК 3.02-01-2011 | Пункт актуальн�
 СП РК (актуальная редакция) | Пункт актуальной редакции | Планировка должна сохранять функциональные связи и требуемые проходы | layout
 СП РК (актуальная редакция) | Пункт актуальной редакции | Проектные решения для маломобильных групп населения должны быть визуально проверяемы | layout,doors_windows"""
 
-HOME_SECTION = "🏠 Главная"
-DOCUMENT_SECTION = "📄 Документы"
-DRAWING_SECTION = "📐 Чертежи"
-MENTOR_SECTION = "🧭 Ментор"
-KNOWLEDGE_SECTION = "📚 База знаний"
-TASKS_SECTION = "✅ Задачи"
+HOME_SECTION = "Главная"
+DOCUMENT_SECTION = "Документы"
+DRAWING_SECTION = "Чертежи"
+TASKS_SECTION = "Задачи"
+AI_ASSISTANT_SECTION = "ИИ-помощник"
+MENTOR_SECTION = "Ментор"
+KNOWLEDGE_SECTION = "База знаний"
 SECTION_OPTIONS = (
     HOME_SECTION,
     DOCUMENT_SECTION,
     DRAWING_SECTION,
-    MENTOR_SECTION,
-    KNOWLEDGE_SECTION,
     TASKS_SECTION,
+    AI_ASSISTANT_SECTION,
 )
+SECTION_ICON_NAMES = {
+    HOME_SECTION: "home",
+    DOCUMENT_SECTION: "description",
+    DRAWING_SECTION: "architecture",
+    TASKS_SECTION: "task_alt",
+    AI_ASSISTANT_SECTION: "auto_awesome",
+}
+LEGACY_SECTION_MAP = {
+    "\U0001f3e0 Главная": HOME_SECTION,
+    "\U0001f4c4 Документы": DOCUMENT_SECTION,
+    "\U0001f4d0 Чертежи": DRAWING_SECTION,
+    "\U0001f9ed Ментор": AI_ASSISTANT_SECTION,
+    "\U0001f4da База знаний": AI_ASSISTANT_SECTION,
+    "\u2705 Задачи": TASKS_SECTION,
+}
 QUICK_START_ITEMS = (
     (
-        "📄",
+        ":material/description:",
         "Документы",
-        "Проверить комплектность и риски документов.",
+        "Проверка комплектности и рисков документов.",
         DOCUMENT_SECTION,
         "quick_documents",
     ),
     (
-        "📐",
+        ":material/architecture:",
         "Чертежи",
-        "Найти замечания на плане и сохранить overlay.",
+        "Поиск замечаний и цветовая разметка плана.",
         DRAWING_SECTION,
         "quick_drawings",
     ),
     (
-        "🧭",
-        "Ментор",
-        "Оценить идею и получить следующие шаги.",
-        MENTOR_SECTION,
-        "quick_mentor",
-    ),
-    (
-        "📚",
-        "База знаний",
-        "Добавить источники и задать вопрос.",
-        KNOWLEDGE_SECTION,
-        "quick_knowledge",
-    ),
-    (
-        "✅",
+        ":material/task_alt:",
         "Задачи",
-        "Спланировать работу и проверить готовность.",
+        "План работы, сроки и готовность проекта.",
         TASKS_SECTION,
         "quick_tasks",
+    ),
+    (
+        ":material/auto_awesome:",
+        "ИИ-помощник",
+        "Ответы, оценка идеи и завершение задач.",
+        AI_ASSISTANT_SECTION,
+        "quick_assistant",
     ),
 )
 
@@ -207,36 +215,60 @@ def inject_styles() -> None:
         """
         <style>
         :root {
-            --ink: #14213d;
-            --muted: #637083;
-            --line: rgba(20, 33, 61, 0.10);
-            --brand: #176b87;
-            --brand-2: #0e9f86;
-            --surface: rgba(255, 255, 255, 0.88);
+            --ink: #0f1b33;
+            --muted: #687386;
+            --line: #e3e8f0;
+            --brand: #1f4fd1;
+            --brand-2: #2f80ed;
+            --success: #12a150;
+            --warning: #e8a317;
+            --error: #d93f4c;
+            --info: #2f80ed;
+            --surface: #ffffff;
+            --shadow: 0 8px 24px rgba(15, 27, 51, 0.06);
         }
         .stApp {
             background:
-                radial-gradient(circle at 8% 4%, rgba(14, 159, 134, 0.10), transparent 29rem),
-                radial-gradient(circle at 92% 0%, rgba(23, 107, 135, 0.12), transparent 30rem),
+                radial-gradient(circle at 8% 2%, rgba(31, 79, 209, 0.06), transparent 28rem),
+                radial-gradient(circle at 92% 0%, rgba(47, 128, 237, 0.06), transparent 30rem),
                 #f5f7fb;
         }
         .block-container {
             max-width: 1440px;
-            padding-top: 1.5rem;
+            padding-top: 1.2rem;
             padding-bottom: 3rem;
         }
+        .stApp h1,
+        .stApp h2 {
+            font-weight: 600 !important;
+        }
         [data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #102a43 0%, #163f53 56%, #0c5c5b 100%);
+            background: #0f1b33;
         }
         [data-testid="stSidebar"] * {
             color: #f4fbff;
         }
         [data-testid="stSidebar"] [data-testid="stAlert"],
         [data-testid="stSidebar"] [data-testid="stAlert"] * {
-            color: #14213d !important;
+            color: #0f1b33 !important;
         }
         [data-testid="stSidebar"] [data-testid="stAlertContainer"] {
             background: rgba(255, 255, 255, 0.96) !important;
+        }
+        [data-testid="stAlertContainer"] {
+            border-radius: 14px !important;
+        }
+        [data-testid="stAlertContentSuccess"] {
+            color: #0b7d3e !important;
+        }
+        [data-testid="stAlertContentWarning"] {
+            color: #8a5b00 !important;
+        }
+        [data-testid="stAlertContentError"] {
+            color: #b52f3b !important;
+        }
+        [data-testid="stAlertContentInfo"] {
+            color: #1f5db3 !important;
         }
         [data-testid="stSidebar"] .stCaption,
         [data-testid="stSidebar"] small {
@@ -244,26 +276,26 @@ def inject_styles() -> None:
         }
         [data-testid="stSidebar"] input,
         [data-testid="stSidebar"] textarea {
-            color: #102a43 !important;
+            color: #0f1b33 !important;
         }
         [data-testid="stSidebar"] .stButton > button {
             border-color: rgba(255, 255, 255, 0.46);
             background: rgba(255, 255, 255, 0.94);
-            color: #102a43 !important;
+            color: #0f1b33 !important;
         }
         [data-testid="stSidebar"] .stButton > button *,
         [data-testid="stSidebar"] .stButton > button p {
-            color: #102a43 !important;
+            color: #0f1b33 !important;
         }
         [data-testid="stSidebar"] .stButton > button:hover {
-            border-color: #9ff1da;
+            border-color: #1f4fd1;
             background: white;
         }
         .brand-card {
             padding: 0.95rem 1rem;
             margin-bottom: 1rem;
             border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 16px;
+            border-radius: 14px;
             background: rgba(255, 255, 255, 0.08);
         }
         .brand-card strong {
@@ -275,43 +307,46 @@ def inject_styles() -> None:
             color: rgba(255, 255, 255, 0.68);
             font-size: 0.82rem;
         }
-        .page-header {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 1rem;
-            margin: 0.1rem 0 0.9rem;
+        .page-header-copy {
+            margin: 0.1rem 0 0.75rem;
         }
-        .page-header h1 {
+        .page-header-copy h1 {
             margin: 0;
-            font-size: clamp(1.55rem, 2.4vw, 2rem);
+            font-size: clamp(1.55rem, 2.3vw, 1.95rem);
+            font-weight: 600;
             line-height: 1.12;
             letter-spacing: -0.025em;
             color: var(--ink);
         }
-        .page-header p {
+        .page-header-copy p {
             margin: 0.28rem 0 0;
             color: var(--muted);
             font-size: 0.92rem;
             line-height: 1.45;
         }
+        [data-testid="stButtonGroup"],
         [data-testid="stSegmentedControl"] {
             margin-bottom: 1.25rem;
             padding: 0.3rem;
             border: 1px solid var(--line);
-            border-radius: 15px;
-            background: rgba(255, 255, 255, 0.72);
+            border-radius: 14px;
+            background: #ffffff;
+            box-shadow: var(--shadow);
             overflow-x: auto;
             scrollbar-width: none;
         }
+        [data-testid="stButtonGroup"]::-webkit-scrollbar,
         [data-testid="stSegmentedControl"]::-webkit-scrollbar {
             display: none;
         }
+        [data-testid="stButtonGroup"] [role="radiogroup"],
+        [data-testid="stButtonGroup"] > div,
         [data-testid="stSegmentedControl"] [role="radiogroup"],
         [data-testid="stSegmentedControl"] > div {
             flex-wrap: nowrap !important;
             min-width: max-content;
         }
+        [data-testid="stButtonGroup"] button,
         [data-testid="stSegmentedControl"] button {
             min-height: 2.35rem;
             padding-inline: 0.85rem;
@@ -325,6 +360,7 @@ def inject_styles() -> None:
             margin: 0;
             color: var(--ink);
             font-size: clamp(1.35rem, 2vw, 1.65rem);
+            font-weight: 600;
             line-height: 1.2;
             letter-spacing: -0.015em;
         }
@@ -337,26 +373,42 @@ def inject_styles() -> None:
         .ai-status {
             display: inline-flex;
             align-items: center;
+            gap: 0.42rem;
             min-height: 2rem;
-            margin: 0 0 1rem;
+            margin: 0 0 0.5rem;
             padding: 0.3rem 0.68rem;
-            border: 1px solid rgba(14, 159, 134, 0.2);
+            border: 1px solid transparent;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.72);
-            color: #087657;
             font-size: 0.78rem;
             font-weight: 700;
+            white-space: nowrap;
         }
-        .ai-status.needs-setup {
-            border-color: rgba(217, 154, 25, 0.28);
+        .ai-status-dot {
+            width: 0.48rem;
+            height: 0.48rem;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        .ai-status.connected {
+            color: #0b7d3e;
+            border-color: rgba(18, 161, 80, 0.24);
+            background: #eaf8f0;
+        }
+        .ai-status.local {
             color: #8a5b00;
-            background: rgba(255, 246, 223, 0.9);
+            border-color: rgba(232, 163, 23, 0.28);
+            background: #fff7e4;
+        }
+        .ai-status.missing {
+            color: #b52f3b;
+            border-color: rgba(217, 63, 76, 0.24);
+            background: #fdecee;
         }
         .step-label {
             margin: 0.1rem 0 0.55rem;
             color: var(--ink);
             font-size: 0.82rem;
-            font-weight: 800;
+            font-weight: 700;
             letter-spacing: 0.035em;
             text-transform: uppercase;
         }
@@ -371,9 +423,14 @@ def inject_styles() -> None:
             place-items: center;
             width: 2rem;
             height: 2rem;
-            border-radius: 10px;
-            background: rgba(23, 107, 135, 0.09);
-            font-size: 1.08rem;
+            border-radius: 9px;
+            background: rgba(31, 79, 209, 0.08);
+            color: var(--brand);
+            font-family: "Material Symbols Rounded";
+            font-size: 1.18rem;
+            font-weight: 400;
+            font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+            line-height: 1;
         }
         .quick-card-head strong {
             color: var(--ink);
@@ -388,10 +445,163 @@ def inject_styles() -> None:
         }
         div[data-testid="stVerticalBlockBorderWrapper"] {
             border-color: var(--line);
-            border-radius: 16px;
+            border-radius: 14px;
+            background: var(--surface);
+            box-shadow: var(--shadow);
         }
         [class*="st-key-quick_"] {
-            min-height: 12rem;
+            min-height: 10.5rem;
+        }
+        .st-key-kanban_mobile {
+            display: none;
+        }
+        .metric-note {
+            margin-top: -0.2rem;
+            color: var(--muted);
+            font-size: 0.72rem;
+        }
+        .home-task-list {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: var(--surface);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+        .home-task-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 1rem;
+            border-bottom: 1px solid var(--line);
+        }
+        .home-task-row:last-child {
+            border-bottom: 0;
+        }
+        .home-task-row strong {
+            display: block;
+            color: var(--ink);
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        .home-task-row span {
+            color: var(--muted);
+            font-size: 0.76rem;
+        }
+        .steps-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+        .guide-card {
+            min-height: 7.5rem;
+            padding: 1rem;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: var(--surface);
+            box-shadow: var(--shadow);
+        }
+        .guide-number {
+            display: inline-grid;
+            place-items: center;
+            width: 1.75rem;
+            height: 1.75rem;
+            margin-bottom: 0.55rem;
+            border-radius: 50%;
+            background: rgba(31, 79, 209, 0.1);
+            color: var(--brand);
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .guide-card strong {
+            display: block;
+            margin-bottom: 0.25rem;
+            color: var(--ink);
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        .guide-card p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.8rem;
+            line-height: 1.45;
+        }
+        .empty-state {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            padding: 1rem 1.1rem;
+            border: 1px dashed #cbd5e5;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.66);
+            color: var(--muted);
+        }
+        .empty-state .material-symbols-rounded {
+            color: var(--brand);
+            font-family: "Material Symbols Rounded";
+            font-size: 1.4rem;
+            font-weight: 400;
+            font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+            line-height: 1;
+        }
+        .result-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 0.35rem 0 0.9rem;
+        }
+        .result-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.24rem 0.6rem;
+            border: 1px solid transparent;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+        }
+        .result-badge.success {
+            color: #0b7d3e;
+            border-color: rgba(18, 161, 80, 0.24);
+            background: #eaf8f0;
+        }
+        .result-badge.warning {
+            color: #8a5b00;
+            border-color: rgba(232, 163, 23, 0.28);
+            background: #fff7e4;
+        }
+        .result-badge.error {
+            color: #b52f3b;
+            border-color: rgba(217, 63, 76, 0.24);
+            background: #fdecee;
+        }
+        .result-badge.info {
+            color: #1f5db3;
+            border-color: rgba(47, 128, 237, 0.24);
+            background: #ecf4ff;
+        }
+        .completeness-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin: 0.25rem 0 0.75rem;
+        }
+        .completeness-badge {
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+            background: #fff7e4;
+            color: #8a5b00;
+            font-size: 0.73rem;
+            font-weight: 650;
+        }
+        .demo-note {
+            margin: 0.2rem 0 0.8rem;
+            padding: 0.65rem 0.8rem;
+            border-left: 4px solid var(--warning);
+            border-radius: 10px;
+            background: #fff7e4;
+            color: #76520a;
+            font-size: 0.8rem;
+            font-weight: 600;
         }
         .section-intro {
             margin: 0.15rem 0 1rem;
@@ -407,11 +617,11 @@ def inject_styles() -> None:
         }
         div[data-testid="stMetric"] {
             min-height: 96px;
-            padding: 0.82rem 0.9rem;
+            padding: 1rem;
             border: 1px solid var(--line);
             border-radius: 14px;
             background: var(--surface);
-            box-shadow: 0 10px 26px rgba(20, 33, 61, 0.055);
+            box-shadow: var(--shadow);
         }
         div[data-testid="stMetricLabel"] {
             color: var(--muted);
@@ -421,6 +631,10 @@ def inject_styles() -> None:
             font-size: clamp(1.25rem, 1.8vw, 1.65rem);
             line-height: 1.15;
         }
+        .st-key-home_documents_metric [data-testid^="stMetricDeltaIcon"],
+        .st-key-home_drawings_metric [data-testid^="stMetricDeltaIcon"] {
+            display: none !important;
+        }
         .risk-card {
             padding: 0.9rem 1rem;
             margin: 0.55rem 0;
@@ -429,9 +643,9 @@ def inject_styles() -> None:
             border-radius: 13px;
             background: var(--surface);
         }
-        .risk-card.high { border-left-color: #d9485f; }
-        .risk-card.medium { border-left-color: #e79a22; }
-        .risk-card.low { border-left-color: #1d9a77; }
+        .risk-card.high { border-left-color: var(--error); }
+        .risk-card.medium { border-left-color: var(--warning); }
+        .risk-card.low { border-left-color: var(--success); }
         .risk-card b {
             display: block;
             color: var(--ink);
@@ -447,7 +661,7 @@ def inject_styles() -> None:
             padding: 0.48rem 0.65rem;
             margin-bottom: 0.4rem;
             border-radius: 10px;
-            background: rgba(23, 107, 135, 0.09);
+            background: rgba(31, 79, 209, 0.07);
             font-weight: 750;
             color: var(--ink);
         }
@@ -484,12 +698,12 @@ def inject_styles() -> None:
             border: 1px solid #ddd58b;
         }
         .task-urgency.planned {
-            color: #176b87;
-            background: #e7f4f8;
-            border: 1px solid #b8dce7;
+            color: #1f5db3;
+            background: #ecf4ff;
+            border: 1px solid #c3d9fa;
         }
         .task-urgency.done {
-            color: #087657;
+            color: #0b7d3e;
             background: #e3f5ee;
             border: 1px solid #a8d9c8;
         }
@@ -503,20 +717,20 @@ def inject_styles() -> None:
             margin: -0.2rem 0 0.7rem;
             border-radius: 999px;
         }
-        .task-urgency-line.overdue { background: #d9485f; }
+        .task-urgency-line.overdue { background: var(--error); }
         .task-urgency-line.today,
-        .task-urgency-line.urgent { background: #e79a22; }
+        .task-urgency-line.urgent { background: var(--warning); }
         .task-urgency-line.soon { background: #c8b832; }
-        .task-urgency-line.planned { background: #3b9fbc; }
-        .task-urgency-line.done { background: #1d9a77; }
+        .task-urgency-line.planned { background: var(--info); }
+        .task-urgency-line.done { background: var(--success); }
         .task-urgency-line.unknown { background: #a7b1bf; }
         .source-tag {
             display: inline-block;
             margin: 0.12rem 0.18rem 0.12rem 0;
             padding: 0.15rem 0.45rem;
             border-radius: 999px;
-            background: rgba(14, 159, 134, 0.11);
-            color: #087a68;
+            background: rgba(31, 79, 209, 0.08);
+            color: var(--brand);
             font-size: 0.74rem;
             font-weight: 700;
         }
@@ -528,9 +742,9 @@ def inject_styles() -> None:
             border-radius: 13px;
             background: var(--surface);
         }
-        .drawing-card.error { border-left-color: #d9485f; }
-        .drawing-card.warning { border-left-color: #d99a19; }
-        .drawing-card.ok { border-left-color: #168a67; }
+        .drawing-card.error { border-left-color: var(--error); }
+        .drawing-card.warning { border-left-color: var(--warning); }
+        .drawing-card.ok { border-left-color: var(--success); }
         .drawing-card b {
             display: block;
             margin: 0.18rem 0 0.3rem;
@@ -582,12 +796,31 @@ def inject_styles() -> None:
         }
         .stButton > button[kind="primary"] {
             border-color: transparent;
-            background: linear-gradient(120deg, #176b87, #0e9f86);
+            background: var(--brand);
+            color: #ffffff;
         }
-        div[data-testid="stFileUploaderDropzone"] {
-            border-color: rgba(23, 107, 135, 0.28);
-            border-radius: 15px;
-            background: rgba(255, 255, 255, 0.74);
+        .stButton > button[kind="primary"]:hover {
+            border-color: transparent;
+            background: #173ea8;
+        }
+        [data-testid="stFileUploaderDropzone"] {
+            border-color: #cfd8e6;
+            border-radius: 14px;
+            background: #ffffff;
+        }
+        [data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] {
+            font-size: 0 !important;
+        }
+        [data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] p {
+            display: none !important;
+        }
+        [data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"]::after {
+            content: "Выбрать файл";
+            color: var(--ink);
+            font-size: 0.9rem;
+        }
+        div[data-testid="stFileUploaderDropzoneInstructions"] {
+            display: none !important;
         }
         @media (min-width: 641px) {
             [data-testid="stSidebar"] {
@@ -633,7 +866,7 @@ def inject_styles() -> None:
                 width: 7px;
                 height: 56px;
                 border-radius: 0 999px 999px 0;
-                background: linear-gradient(180deg, #176b87, #0e9f86);
+                background: linear-gradient(180deg, #1f4fd1, #2f80ed);
                 box-shadow: 0 6px 18px rgba(16, 42, 67, 0.24);
                 transition:
                     width 160ms ease,
@@ -655,19 +888,21 @@ def inject_styles() -> None:
                 padding-top: 3.2rem;
                 padding-bottom: 2rem;
             }
-            .page-header {
-                margin-bottom: 0.65rem;
+            .page-header-copy {
+                margin-bottom: 0.2rem;
             }
-            .page-header h1 {
+            .page-header-copy h1 {
                 font-size: 1.42rem;
             }
-            .page-header p {
+            .page-header-copy p {
                 font-size: 0.82rem;
             }
+            [data-testid="stButtonGroup"],
             [data-testid="stSegmentedControl"] {
                 margin-bottom: 0.9rem;
                 padding: 0.22rem;
             }
+            [data-testid="stButtonGroup"] button,
             [data-testid="stSegmentedControl"] button {
                 min-height: 2.2rem;
                 padding-inline: 0.7rem;
@@ -687,13 +922,24 @@ def inject_styles() -> None:
                 width: 100% !important;
                 min-width: 100% !important;
             }
-            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] {
+            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"],
+            [class*="st-key-tasks_metrics"] [data-testid="stHorizontalBlock"] {
                 gap: 0.5rem !important;
             }
-            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+            [class*="st-key-tasks_metrics"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
                 flex: 0 0 calc(50% - 0.3rem) !important;
                 width: calc(50% - 0.3rem) !important;
                 min-width: calc(50% - 0.3rem) !important;
+            }
+            .steps-grid {
+                grid-template-columns: 1fr;
+            }
+            .st-key-kanban_desktop {
+                display: none !important;
+            }
+            .st-key-kanban_mobile {
+                display: block !important;
             }
             div[data-testid="stMetric"] {
                 min-height: 86px;
@@ -914,143 +1160,17 @@ def llm_config_issue(config: LLMConfig) -> str:
     return api_key_issue(config.api_key)
 
 
-def render_sidebar() -> LLMConfig:
+def render_sidebar() -> None:
     with st.sidebar:
         st.markdown(
             """
             <div class="brand-card">
                 <strong>ProjectPilot AI</strong>
-                <span>Единое рабочее пространство проекта</span>
+                <span>Аудит, чертежи, задачи и ИИ-помощник</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
-
-        configured_keys = configured_cloud_keys()
-        apply_runtime_defaults(st.session_state, configured_keys)
-        session_key_present = any(
-            bool(st.session_state.get(f"api_key_{provider}"))
-            for provider in CLOUD_PROVIDERS
-        )
-        ai_settings_expanded = not any(configured_keys.values()) and not session_key_present
-
-        with st.expander("⚙️ Настройки ИИ", expanded=ai_settings_expanded):
-            mode = st.radio(
-                "Режим работы",
-                [RUNTIME_MODE_LOCAL, RUNTIME_MODE_CLOUD],
-                key="runtime_mode",
-                help="Локальный режим не отправляет данные внешнему провайдеру.",
-            )
-
-            temperature = st.slider(
-                "Температура",
-                min_value=0.0,
-                max_value=1.0,
-                value=0.25,
-                step=0.05,
-                key="temperature",
-                help="Ниже — стабильнее и точнее, выше — креативнее.",
-            )
-            max_tokens = st.slider(
-                "Лимит ответа",
-                min_value=600,
-                max_value=4000,
-                value=1800,
-                step=100,
-                key="max_tokens",
-            )
-
-            if mode == RUNTIME_MODE_LOCAL:
-                endpoint = st.text_input(
-                    "Адрес Ollama",
-                    value=get_config_value("OLLAMA_ENDPOINT", DEFAULT_OLLAMA_ENDPOINT),
-                    key="ollama_endpoint",
-                )
-                local_model = st.text_input(
-                    "Модель Ollama",
-                    value=default_model_for("Ollama"),
-                    key="ollama_model",
-                    help="Сначала выполните: ollama pull qwen2.5vl:3b",
-                )
-                config = LLMConfig(
-                    mode="local",
-                    provider="Ollama",
-                    model=local_model.strip(),
-                    api_key="",
-                    endpoint=endpoint.strip(),
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
-                st.caption(
-                    "Для работы нужен Ollama и vision-модель, например qwen2.5vl:3b."
-                )
-            else:
-                provider = st.selectbox(
-                    "Облачный провайдер",
-                    [CLOUD_PROVIDER_LABELS[name] for name in CLOUD_PROVIDERS],
-                    key="cloud_provider",
-                )
-                provider_name = (
-                    "Anthropic" if provider.startswith("Anthropic") else "OpenAI"
-                )
-                default_model = default_model_for(provider_name)
-                key_env = PROVIDER_KEY_NAMES[provider_name]
-
-                cloud_model = st.text_input(
-                    "Модель API",
-                    value=default_model,
-                    key=f"model_{provider_name}",
-                )
-                if cloud_model.strip() and not supports_temperature(
-                    provider_name, cloud_model
-                ):
-                    st.caption(
-                        "Эта модель не принимает «Температуру» — параметр не отправляется."
-                    )
-                api_key = st.text_input(
-                    "API-ключ",
-                    type="password",
-                    key=f"api_key_{provider_name}",
-                    help=(
-                        "Ключ хранится только в текущей сессии и не записывается "
-                        "в проект."
-                    ),
-                )
-                if not api_key and secret_available(provider_name):
-                    st.caption(f"{key_env} найден в окружении или secrets.")
-                config = LLMConfig(
-                    mode="cloud",
-                    provider=provider_name,
-                    model=cloud_model.strip(),
-                    api_key=api_key.strip() or get_secret(key_env),
-                    endpoint="",
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
-                st.caption(
-                    "В облачном режиме содержимое запросов отправляется выбранному API."
-                )
-                config_issue = llm_config_issue(config)
-                if config.api_key and config_issue:
-                    st.error(config_issue)
-
-            if st.button("Проверить подключение", width="stretch"):
-                config_issue = llm_config_issue(config)
-                if config_issue:
-                    st.error(config_issue)
-                else:
-                    with st.spinner("Проверяю модель…"):
-                        try:
-                            answer = call_llm(
-                                "Ответь одним словом: ОК",
-                                config,
-                                system_prompt="Ты проверяешь доступность языковой модели.",
-                                max_tokens=20,
-                                effort="low",
-                            )
-                            st.success(f"Подключение работает: {answer[:40]}")
-                        except LLMError as exc:
-                            st.error(str(exc))
 
         with st.expander("Как запустить"):
             st.code(
@@ -1066,20 +1186,8 @@ def render_sidebar() -> LLMConfig:
             "Для постоянного хранения подключите БД."
         )
 
-    return config
-
-
-def render_header() -> None:
     st.markdown(
-        """
-        <div class="sidebar-hover-zone" aria-hidden="true"></div>
-        <div class="page-header">
-            <div>
-                <h1>ProjectPilot AI</h1>
-                <p>Проверка проектов, работа с чертежами и единый план задач.</p>
-            </div>
-        </div>
-        """,
+        '<div class="sidebar-hover-zone" aria-hidden="true"></div>',
         unsafe_allow_html=True,
     )
 
@@ -1090,11 +1198,15 @@ def navigate_to_section(section: str) -> None:
 
 
 def render_navigation() -> str:
+    def section_label(section: str) -> str:
+        return f":material/{SECTION_ICON_NAMES[section]}: {section}"
+
     if hasattr(st, "segmented_control"):
         selected = st.segmented_control(
             "Разделы проекта",
             options=SECTION_OPTIONS,
             selection_mode="single",
+            format_func=section_label,
             key="active_section",
             label_visibility="collapsed",
             width="stretch",
@@ -1105,6 +1217,7 @@ def render_navigation() -> str:
             "Разделы проекта",
             options=SECTION_OPTIONS,
             horizontal=True,
+            format_func=section_label,
             key="active_section",
             label_visibility="collapsed",
         )
@@ -1130,24 +1243,191 @@ def render_step(step: str, title: str) -> None:
     )
 
 
+def render_empty_state(icon: str, text: str) -> None:
+    st.markdown(
+        f"""
+        <div class="empty-state">
+            <span class="material-symbols-rounded">{html.escape(icon)}</span>
+            <span>{html.escape(text)}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def llm_ready(config: LLMConfig) -> bool:
     return not llm_config_issue(config)
 
 
-def render_ai_status(config: LLMConfig) -> None:
+def ai_status_markup(config: LLMConfig) -> str:
     if not llm_ready(config):
-        label = "ИИ не настроен — откройте настройки"
-        state_class = "needs-setup"
+        label = "ИИ не настроен"
+        state_class = "missing"
     elif config.mode == "local":
-        label = "ИИ: Локальный (Ollama)"
-        state_class = "ready"
+        label = "Локальный режим (Ollama)"
+        state_class = "local"
     else:
-        label = f"ИИ: Облачный · {config.provider} · {config.model} ✓"
-        state_class = "ready"
+        label = f"ИИ подключён · {config.provider} · {config.model}"
+        state_class = "connected"
+    return (
+        f'<div class="ai-status {state_class}">'
+        f'<span class="ai-status-dot" aria-hidden="true"></span>'
+        f"{html.escape(label)}</div>"
+    )
+
+
+def render_ai_status(config: LLMConfig) -> None:
     st.markdown(
-        f'<div class="ai-status {state_class}">{html.escape(label)}</div>',
+        ai_status_markup(config),
         unsafe_allow_html=True,
     )
+
+
+def render_ai_settings() -> LLMConfig:
+    configured_keys = configured_cloud_keys()
+    apply_runtime_defaults(st.session_state, configured_keys)
+    settings = (
+        st.popover(
+            "Настройки ИИ",
+            icon=":material/settings:",
+            width="stretch",
+        )
+        if hasattr(st, "popover")
+        else st.expander("Настройки ИИ", expanded=not any(configured_keys.values()))
+    )
+    with settings:
+        mode = st.radio(
+            "Режим работы",
+            [RUNTIME_MODE_LOCAL, RUNTIME_MODE_CLOUD],
+            key="runtime_mode",
+            help="Локальный режим не отправляет данные внешнему провайдеру.",
+        )
+        temperature = st.slider(
+            "Температура",
+            min_value=0.0,
+            max_value=1.0,
+            value=0.25,
+            step=0.05,
+            key="temperature",
+            help="Ниже — стабильнее и точнее, выше — креативнее.",
+        )
+        max_tokens = st.slider(
+            "Лимит ответа",
+            min_value=600,
+            max_value=4000,
+            value=1800,
+            step=100,
+            key="max_tokens",
+        )
+
+        if mode == RUNTIME_MODE_LOCAL:
+            endpoint = st.text_input(
+                "Адрес Ollama",
+                value=get_config_value("OLLAMA_ENDPOINT", DEFAULT_OLLAMA_ENDPOINT),
+                key="ollama_endpoint",
+            )
+            local_model = st.text_input(
+                "Модель Ollama",
+                value=default_model_for("Ollama"),
+                key="ollama_model",
+                help="Сначала выполните: ollama pull qwen2.5vl:3b",
+            )
+            config = LLMConfig(
+                mode="local",
+                provider="Ollama",
+                model=local_model.strip(),
+                api_key="",
+                endpoint=endpoint.strip(),
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            st.caption(
+                "Для работы нужен Ollama и vision-модель, например qwen2.5vl:3b."
+            )
+        else:
+            provider = st.selectbox(
+                "Облачный провайдер",
+                [CLOUD_PROVIDER_LABELS[name] for name in CLOUD_PROVIDERS],
+                key="cloud_provider",
+            )
+            provider_name = "Anthropic" if provider.startswith("Anthropic") else "OpenAI"
+            default_model = default_model_for(provider_name)
+            key_env = PROVIDER_KEY_NAMES[provider_name]
+            cloud_model = st.text_input(
+                "Модель API",
+                value=default_model,
+                key=f"model_{provider_name}",
+            )
+            if cloud_model.strip() and not supports_temperature(
+                provider_name, cloud_model
+            ):
+                st.caption(
+                    "Эта модель не принимает «Температуру» — параметр не отправляется."
+                )
+            api_key = st.text_input(
+                "API-ключ",
+                type="password",
+                key=f"api_key_{provider_name}",
+                help=(
+                    "Ключ хранится только в текущей сессии и не записывается "
+                    "в проект."
+                ),
+            )
+            if not api_key and secret_available(provider_name):
+                st.caption(f"{key_env} найден в окружении или secrets.")
+            config = LLMConfig(
+                mode="cloud",
+                provider=provider_name,
+                model=cloud_model.strip(),
+                api_key=api_key.strip() or get_secret(key_env),
+                endpoint="",
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            config_issue = llm_config_issue(config)
+            if config.api_key and config_issue:
+                st.error(config_issue)
+            st.caption(
+                "В облачном режиме содержимое запросов отправляется выбранному API."
+            )
+
+        if st.button("Проверить подключение", width="stretch"):
+            config_issue = llm_config_issue(config)
+            if config_issue:
+                st.error(config_issue)
+            else:
+                with st.spinner("Проверяю модель…"):
+                    try:
+                        answer = call_llm(
+                            "Ответь одним словом: ОК",
+                            config,
+                            system_prompt="Ты проверяешь доступность языковой модели.",
+                            max_tokens=20,
+                            effort="low",
+                        )
+                        st.success(f"Подключение работает: {answer[:40]}")
+                    except LLMError as exc:
+                        st.error(str(exc))
+    return config
+
+
+def render_header() -> LLMConfig:
+    left, right = st.columns([4.6, 1.4], vertical_alignment="center")
+    with left:
+        st.markdown(
+            """
+            <div class="page-header-copy">
+                <h1>ProjectPilot AI</h1>
+                <p>Аудит документов, проверка чертежей, задачи и ИИ-помощник в одном месте</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with right:
+        status_placeholder = st.empty()
+        config = render_ai_settings()
+        status_placeholder.markdown(ai_status_markup(config), unsafe_allow_html=True)
+    return config
 
 
 def call_llm(
@@ -1967,6 +2247,11 @@ def initialize_state() -> None:
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
+    if st.session_state.active_section not in SECTION_OPTIONS:
+        st.session_state.active_section = LEGACY_SECTION_MAP.get(
+            st.session_state.active_section,
+            HOME_SECTION,
+        )
 
 
 def render_document_module(config: LLMConfig) -> None:
@@ -1977,12 +2262,13 @@ def render_document_module(config: LLMConfig) -> None:
 
     render_step("Шаг 1", "Загрузка")
     files = st.file_uploader(
-        "Документы проекта",
+        "Перетащите файл или выберите",
         type=["txt", "md", "pdf"],
         accept_multiple_files=True,
         key="document_uploader",
         help="До 20 МБ на файл. PDF должен содержать текстовый слой.",
     )
+    st.caption("до 20 МБ · TXT, MD, PDF")
 
     if files:
         documents, errors = process_uploaded_files(files)
@@ -2021,7 +2307,10 @@ def render_document_module(config: LLMConfig) -> None:
     documents = st.session_state.documents
     text = st.session_state.document_text
     if not text:
-        st.info("Начните с загрузки TXT, Markdown или PDF с текстовым слоем.")
+        render_empty_state(
+            "upload_file",
+            "Загрузите документ, чтобы проверить комплектность, риски и рекомендации.",
+        )
         return
 
     render_step("Шаг 2", "Параметры")
@@ -2090,31 +2379,70 @@ def render_document_module(config: LLMConfig) -> None:
     if not analysis:
         return
 
-    metric_cols = st.columns(3)
-    metric_cols[0].metric("Комплектность", f"{analysis.get('completeness_score', 0)}/100")
-    metric_cols[1].metric("Рисков", len(analysis.get("risks", [])))
+    score = analysis.get("completeness_score", 0)
+    risks = analysis.get("risks", [])
     high_risks = sum(
-        1 for risk in analysis.get("risks", []) if str(risk.get("level", "")).lower() == "high"
+        1 for risk in risks if str(risk.get("level", "")).lower() == "high"
     )
+    metric_cols = st.columns(3)
+    metric_cols[0].metric("Комплектность", f"{score}/100")
+    metric_cols[1].metric("Рисков", len(risks))
     metric_cols[2].metric("Критичных", high_risks)
+    st.progress(
+        max(0, min(100, int(score))) / 100,
+        text="Полнота проектной документации",
+    )
+    st.markdown(
+        f"""
+        <div class="result-summary">
+            <span class="result-badge info">Комплектность · {score}/100</span>
+            <span class="result-badge error">Критичных · {high_risks}</span>
+            <span class="result-badge warning">Всего рисков · {len(risks)}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.info(analysis.get("executive_summary", "Краткий вывод не сформирован."))
 
-    with st.expander("Подробный отчёт аудита", expanded=False):
-        st.progress(
-            max(0, min(100, int(analysis.get("completeness_score", 0)))) / 100,
-            text="Оценка комплектности",
-        )
-        risks = analysis.get("risks", [])
-        st.markdown("### Риски и пробелы")
+    detail_tabs = st.tabs(["Риски", "Рекомендации", "Вопросы", "Комплектность"])
+    with detail_tabs[0]:
         if risks:
             for risk in risks:
                 risk_card(risk)
         else:
             st.success("Явных рисков по заданным правилам не найдено.")
-
+    with detail_tabs[1]:
+        recommendations = analysis.get("recommendations", [])
+        if recommendations:
+            for recommendation in recommendations:
+                st.markdown(f"- {recommendation}")
+        else:
+            st.caption("Рекомендации не сформированы.")
+    with detail_tabs[2]:
+        questions = analysis.get("questions_to_author", [])
+        if questions:
+            for question in questions:
+                st.markdown(f"- {question}")
+        else:
+            st.caption("Дополнительные вопросы не сформированы.")
+    with detail_tabs[3]:
         completeness = analysis.get("completeness", [])
         if completeness:
-            st.markdown("### Карта комплектности")
+            missing = [
+                item.get("section", "Раздел")
+                for item in completeness
+                if str(item.get("status", "")).lower() == "missing"
+            ]
+            if missing:
+                badges = "".join(
+                    f'<span class="completeness-badge">{html.escape(str(item))}</span>'
+                    for item in missing
+                )
+                st.markdown("**Отсутствующие разделы**")
+                st.markdown(
+                    f'<div class="completeness-badges">{badges}</div>',
+                    unsafe_allow_html=True,
+                )
             completeness_df = pd.DataFrame(completeness)
             rename_map = {
                 "section": "Раздел",
@@ -2132,55 +2460,54 @@ def render_document_module(config: LLMConfig) -> None:
                     lambda value: labels.get(str(value).lower(), value)
                 )
             st.dataframe(completeness_df, hide_index=True, width="stretch")
-
-        rec_col, question_col = st.columns(2)
-        with rec_col:
-            st.markdown("### Что улучшить")
-            for recommendation in analysis.get("recommendations", []):
-                st.markdown(f"- {recommendation}")
-        with question_col:
-            st.markdown("### Вопросы автору")
-            for question in analysis.get("questions_to_author", []):
-                st.markdown(f"- {question}")
-
-    risks = analysis.get("risks", [])
-    if st.button("Добавить критические риски в CRM", width="stretch"):
-        added = 0
-        for risk in risks:
-            if str(risk.get("level", "")).lower() not in {"high", "medium"}:
-                continue
-            title = f"Устранить риск: {risk.get('title', 'проблема документа')}"
-            if add_task(
-                title=title,
-                owner="Аналитик",
-                module="Документы",
-                priority="Высокий" if risk.get("level") == "high" else "Средний",
-                due_days=4 if risk.get("level") == "high" else 7,
-                source="Аудит документа",
-            ):
-                added += 1
-        st.toast(f"Добавлено задач: {added}" if added else "Новые задачи не появились.")
+        else:
+            st.caption("Карта комплектности не сформирована.")
 
     report_md = document_markdown_report(
         analysis,
         documents,
         st.session_state.get("doc_truncated", False),
     )
-    download_col_1, download_col_2 = st.columns(2)
+    download_col_1, download_col_2, add_tasks_col = st.columns(
+        [0.9, 0.9, 1.2]
+    )
     download_col_1.download_button(
-        "Скачать отчёт Markdown",
+        "Скачать MD",
         data=report_md.encode("utf-8"),
         file_name="document_audit.md",
         mime="text/markdown",
         width="stretch",
     )
     download_col_2.download_button(
-        "Скачать отчёт JSON",
+        "Скачать JSON",
         data=json.dumps(analysis, ensure_ascii=False, indent=2).encode("utf-8"),
         file_name="document_audit.json",
         mime="application/json",
         width="stretch",
     )
+    with add_tasks_col:
+        if st.button(
+            ":material/add_task: Добавить в задачи",
+            key="document_risks_to_tasks",
+            width="stretch",
+        ):
+            added = 0
+            for risk in risks:
+                if str(risk.get("level", "")).lower() not in {"high", "medium"}:
+                    continue
+                title = f"Устранить риск: {risk.get('title', 'проблема документа')}"
+                if add_task(
+                    title=title,
+                    owner="Аналитик",
+                    module="Документы",
+                    priority="Высокий" if risk.get("level") == "high" else "Средний",
+                    due_days=4 if risk.get("level") == "high" else 7,
+                    source="Аудит документа",
+                ):
+                    added += 1
+            st.toast(
+                f"Добавлено задач: {added}" if added else "Новые задачи не появились."
+            )
 
 
 MENTOR_CRITERIA = {
@@ -2395,11 +2722,12 @@ def normalize_mentor_result(
     return result
 
 
-def render_mentor_module(config: LLMConfig) -> None:
-    render_section_header(
-        "Ментор проекта",
-        "Оценивает идею, пользователя, ценность ИИ и готовность MVP к защите.",
-    )
+def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
+    if show_header:
+        render_section_header(
+            "Ментор проекта",
+            "Оценивает идею, пользователя, ценность ИИ и готовность MVP к защите.",
+        )
     st.info(
         "Сейчас в форме заполнен демонстрационный проект **NormaCheck AI**. "
         "Это не результаты ваших документов и не оценка университета. Замените поля "
@@ -2764,11 +3092,12 @@ def student_prompt(question: str, sources: list[dict[str, Any]]) -> str:
 """.strip()
 
 
-def render_student_module(config: LLMConfig) -> None:
-    render_section_header(
-        "База знаний",
-        "Отвечает на вопросы только по встроенным и добавленным материалам.",
-    )
+def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
+    if show_header:
+        render_section_header(
+            "База знаний",
+            "Отвечает на вопросы только по встроенным и добавленным материалам.",
+        )
 
     render_step("Шаг 1", "Ввод вопроса")
     question = st.text_area(
@@ -2795,11 +3124,12 @@ def render_student_module(config: LLMConfig) -> None:
         )
         if source_action == "Добавить файлы":
             kb_files = st.file_uploader(
-                "Регламент, расписание или инструкция",
+                "Перетащите файл или выберите",
                 type=["txt", "md", "pdf"],
                 accept_multiple_files=True,
                 key="kb_uploader",
             )
+            st.caption("до 20 МБ · TXT, MD, PDF")
             if st.button("Добавить в базу", width="stretch"):
                 documents, errors = process_uploaded_files(kb_files)
                 for error in errors:
@@ -3015,28 +3345,32 @@ def render_assistant_task_closer() -> None:
 
 
 def render_ai_assistant_module(config: LLMConfig) -> None:
-    st.markdown("## ИИ-помощник")
-    st.markdown(
-        '<p class="section-intro">Единая точка входа для вопросов по источникам, '
-        "продуктовой оценки проекта и завершения задач. Выберите нужное действие.</p>",
-        unsafe_allow_html=True,
+    render_section_header(
+        "ИИ-помощник",
+        "Задайте вопрос по источникам, оцените проект или завершите задачу.",
     )
-    default_mode = "Ответить на вопрос"
+    default_mode = "База знаний"
+    assistant_options = ["База знаний", "Оценка проекта", "Завершение задачи"]
+    if st.session_state.get("ai_assistant_mode") not in assistant_options:
+        st.session_state.ai_assistant_mode = default_mode
     assistant_mode = st.segmented_control(
-        "Что должен сделать помощник?",
-        options=["Ответить на вопрос", "Оценить проект", "Завершить задачу"],
-        default=default_mode,
+        "Действие помощника",
+        options=assistant_options,
         selection_mode="single",
         key="ai_assistant_mode",
+        format_func=lambda value: {
+            "База знаний": f":material/menu_book: {value}",
+            "Оценка проекта": f":material/explore: {value}",
+            "Завершение задачи": f":material/task_alt: {value}",
+        }[value],
     ) or default_mode
-    st.divider()
 
-    if assistant_mode == "Оценить проект":
-        render_mentor_module(config)
-    elif assistant_mode == "Завершить задачу":
+    if assistant_mode == "Оценка проекта":
+        render_mentor_module(config, show_header=False)
+    elif assistant_mode == "Завершение задачи":
         render_assistant_task_closer()
     else:
-        render_student_module(config)
+        render_student_module(config, show_header=False)
 
 
 def task_dataframe(tasks: list[dict[str, Any]]) -> pd.DataFrame:
@@ -3154,55 +3488,68 @@ def readiness_metrics(tasks: list[dict[str, Any]]) -> tuple[float, int, int]:
 
 
 def render_kanban(tasks: list[dict[str, Any]]) -> None:
-    for column, status in zip(st.columns(4, gap="small"), TASK_STATUSES):
-        with column:
-            count = sum(1 for task in tasks if task.get("status") == status)
+    def render_task_card(task: dict[str, Any], key_prefix: str) -> None:
+        urgency = task_urgency(task)
+        with st.container(border=True):
             st.markdown(
-                f'<div class="kanban-title">{status} · {count}</div>',
+                f'<div class="task-urgency-line {urgency["level"]}"></div>',
                 unsafe_allow_html=True,
             )
-            column_tasks = sorted(
+            st.markdown(
+                f'<span class="task-urgency {urgency["level"]}">'
+                f'{html.escape(str(urgency["label"]))}</span>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(f"**{task['title']}**")
+            st.markdown(
+                f"""
+                <div class="task-meta">
+                    {html.escape(task.get("owner", "Команда"))} ·
+                    {html.escape(task.get("priority", "Средний"))} ·
+                    до {html.escape(task.get("due_date", "—"))}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            new_status = st.selectbox(
+                "Статус",
+                TASK_STATUSES,
+                index=TASK_STATUSES.index(task.get("status", "Бэклог")),
+                key=f"{key_prefix}_{task['id']}",
+                label_visibility="collapsed",
+            )
+            if new_status != task.get("status"):
+                task["status"] = new_status
+                st.rerun()
+
+    with st.container(key="kanban_desktop"):
+        for column, status in zip(st.columns(4, gap="small"), TASK_STATUSES):
+            with column:
+                count = sum(1 for task in tasks if task.get("status") == status)
+                st.markdown(
+                    f'<div class="kanban-title">{status} · {count}</div>',
+                    unsafe_allow_html=True,
+                )
+                column_tasks = sorted(
+                    [task for task in tasks if task.get("status") == status],
+                    key=lambda task: task_urgency(task)["rank"],
+                )
+                if not column_tasks:
+                    st.caption("Нет задач")
+                for task in column_tasks:
+                    render_task_card(task, "kanban_desktop")
+
+    with st.container(key="kanban_mobile"):
+        for status in TASK_STATUSES:
+            status_tasks = sorted(
                 [task for task in tasks if task.get("status") == status],
                 key=lambda task: task_urgency(task)["rank"],
             )
-            if not column_tasks:
-                st.caption("Нет задач")
-            for task in column_tasks:
-                urgency = task_urgency(task)
-                with st.container(border=True):
-                    st.markdown(
-                        f'<div class="task-urgency-line {urgency["level"]}"></div>',
-                        unsafe_allow_html=True,
-                    )
-                    st.markdown(
-                        f'<span class="task-urgency {urgency["level"]}">'
-                        f'{html.escape(str(urgency["label"]))}</span>',
-                        unsafe_allow_html=True,
-                    )
-                    st.markdown(f"**{task['title']}**")
-                    st.markdown(
-                        f"""
-                        <div class="task-meta">
-                            {html.escape(task.get("owner", "Команда"))} ·
-                            {html.escape(task.get("priority", "Средний"))} ·
-                            до {html.escape(task.get("due_date", "—"))}
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                    new_status = st.selectbox(
-                        "Статус",
-                        TASK_STATUSES,
-                        index=TASK_STATUSES.index(task.get("status", "Бэклог")),
-                        key=(
-                            f"kanban_status_{task['id']}_"
-                            f"{TASK_STATUSES.index(task.get('status', 'Бэклог'))}"
-                        ),
-                        label_visibility="collapsed",
-                    )
-                    if new_status != task.get("status"):
-                        task["status"] = new_status
-                        st.rerun()
+            with st.expander(f"{status} · {len(status_tasks)}", expanded=False):
+                if not status_tasks:
+                    st.caption("Нет задач")
+                for task in status_tasks:
+                    render_task_card(task, "kanban_mobile")
 
 
 def render_task_editor(tasks: list[dict[str, Any]]) -> None:
@@ -3284,53 +3631,39 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
         st.rerun()
 
 
-def render_crm_module() -> None:
-    render_section_header(
-        "Задачи",
-        "Собирает работу из проверок и рекомендаций в единый план проекта.",
-    )
-
-    tasks = st.session_state.tasks
-    render_step("Шаг 1", "Новая задача")
+@st.dialog("Новая задача")
+def render_new_task_dialog() -> None:
     with st.form("new_task_form", clear_on_submit=True):
-        task_col_1, task_col_2 = st.columns(2)
-        with task_col_1:
-            new_title = st.text_input("Задача")
-        with task_col_2:
-            new_owner = st.text_input("Ответственный", value="Команда")
-
-        with st.expander("Шаг 2 · Параметры задачи", expanded=False):
-            param_col_1, param_col_2 = st.columns(2)
-            with param_col_1:
-                new_module = st.selectbox(
-                    "Модуль",
-                    [
-                        "Общая работа",
-                        "Документы",
-                        "Проверка чертежей",
-                        "ИИ-помощник",
-                        "Интерфейс",
-                        "Тестирование",
-                        "Защита",
-                    ],
-                )
-                new_status = st.selectbox("Статус", TASK_STATUSES)
-            with param_col_2:
-                new_priority = st.selectbox("Приоритет", TASK_PRIORITIES, index=1)
-                new_due = st.date_input("Срок", value=date.today() + timedelta(days=7))
-            new_estimate = st.number_input(
-                "Оценка, часов",
-                min_value=0.0,
-                max_value=200.0,
-                value=2.0,
-                step=0.5,
-            )
-
+        new_title = st.text_input("Задача")
+        new_owner = st.text_input("Ответственный", value="Команда")
+        new_module = st.selectbox(
+            "Модуль",
+            [
+                "Общая работа",
+                "Документы",
+                "Проверка чертежей",
+                "ИИ-помощник",
+                "Интерфейс",
+                "Тестирование",
+                "Защита",
+            ],
+        )
+        new_status = st.selectbox("Статус", TASK_STATUSES)
+        new_priority = st.selectbox("Приоритет", TASK_PRIORITIES, index=1)
+        new_due = st.date_input("Срок", value=date.today() + timedelta(days=7))
+        new_estimate = st.number_input(
+            "Оценка, часов",
+            min_value=0.0,
+            max_value=200.0,
+            value=2.0,
+            step=0.5,
+        )
         submitted = st.form_submit_button(
             "Добавить задачу",
             type="primary",
             width="stretch",
         )
+
     if submitted:
         if not new_title.strip():
             st.error("Название задачи не может быть пустым.")
@@ -3349,20 +3682,36 @@ def render_crm_module() -> None:
         else:
             st.warning("Такая задача уже существует.")
 
+
+def render_crm_module() -> None:
+    render_section_header(
+        "Задачи",
+        "Собирает работу из проверок и рекомендаций в единый план проекта.",
+    )
+
+    tasks = st.session_state.tasks
+    if st.button(
+        ":material/add: Задача",
+        type="primary",
+        width="stretch",
+        key="open_new_task_dialog",
+    ):
+        render_new_task_dialog()
+
     readiness, done, overdue = readiness_metrics(tasks)
     urgency = urgency_counts(tasks)
     urgent_count = urgency["overdue"] + urgency["today"] + urgency["urgent"]
-    metric_cols = st.columns(5)
-    metric_cols[0].metric("Готовность MVP", f"{readiness:.0f}%")
-    metric_cols[1].metric("Всего задач", len(tasks))
-    metric_cols[2].metric(
-        "Срочно · до 3 дней",
-        urgent_count,
-        f"{urgency['today']} сегодня" if urgency["today"] else "сегодня нет",
-        delta_color="inverse",
-    )
-    metric_cols[3].metric("Завершено", done)
-    metric_cols[4].metric("Просрочено", overdue)
+    with st.container(key="tasks_metrics"):
+        metric_cols = st.columns(4, gap="small")
+        metric_cols[0].metric("Всего задач", len(tasks))
+        metric_cols[1].metric(
+            "Срочно",
+            urgent_count,
+            f"{urgency['today']} сегодня" if urgency["today"] else "сегодня нет",
+            delta_color="inverse",
+        )
+        metric_cols[2].metric("Просрочено", overdue)
+        metric_cols[3].metric("Готово", done)
     st.markdown(
         f"""
         <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin:0.15rem 0 0.9rem;">
@@ -3378,12 +3727,18 @@ def render_crm_module() -> None:
     )
     st.progress(readiness / 100, text="Взвешенный прогресс проекта")
 
-    view = st.radio(
+    view = st.segmented_control(
         "Представление",
         ["Канбан", "Таблица"],
-        horizontal=True,
+        selection_mode="single",
+        default="Канбан",
         key="crm_view",
-    )
+        format_func=lambda value: (
+            f":material/view_kanban: {value}"
+            if value == "Канбан"
+            else f":material/table_rows: {value}"
+        ),
+    ) or "Канбан"
     if view == "Канбан":
         render_kanban(tasks)
     else:
@@ -3403,10 +3758,11 @@ def render_crm_module() -> None:
     )
     with st.expander("Импорт CSV", expanded=False):
         task_csv = st.file_uploader(
-            "CSV с колонками задач",
+            "Перетащите CSV или выберите",
             type=["csv"],
             key="task_csv",
         )
+        st.caption("CSV · UTF-8 или CP1251")
         if task_csv is not None and st.button(
             "Импортировать",
             width="stretch",
@@ -4461,13 +4817,17 @@ def render_drawing_module(config: LLMConfig) -> None:
     )
     render_step("Шаг 1", "Загрузка чертежа")
     uploaded = st.file_uploader(
-        "Архитектурный чертёж",
+        "Перетащите файл или выберите",
         type=["png", "jpg", "jpeg", "pdf"],
         key="drawing_uploader",
         help="PNG, JPG или PDF. Выбранная страница PDF растрируется через PyMuPDF.",
     )
+    st.caption("до 20 МБ · PNG, JPG, PDF")
     if uploaded is None:
-        st.info("Поддерживаются PNG, JPG и PDF. Начинайте с одного листа планировки.")
+        render_empty_state(
+            "architecture",
+            "Загрузите один лист планировки, чтобы проверить замечания по нормам.",
+        )
         return
 
     file_bytes = uploaded.getvalue()
@@ -4539,10 +4899,13 @@ def render_drawing_module(config: LLMConfig) -> None:
             "На чертеже указан масштаб или единицы измерения",
             key="drawing_scale_confirmed",
         )
+        st.markdown(
+            '<div class="demo-note">Демонстрационные нормы. '
+            "Перед защитой замените их актуальными официальными пунктами.</div>",
+            unsafe_allow_html=True,
+        )
         st.caption(
-            "Формат: ДОКУМЕНТ | ПУНКТ | ТРЕБОВАНИЕ | ТИПЫ ЧЕРЕЗ ЗАПЯТУЮ. "
-            "Встроенные строки являются демонстрационными: замените их официальными "
-            "пунктами актуальной редакции перед защитой."
+            "Формат: ДОКУМЕНТ | ПУНКТ | ТРЕБОВАНИЕ | ТИПЫ ЧЕРЕЗ ЗАПЯТУЮ."
         )
         if st.button("Вернуть демонстрационную базу", key="reset_drawing_norms"):
             st.session_state.drawing_norms_text = DEFAULT_DRAWING_NORMS
@@ -4628,19 +4991,36 @@ def render_drawing_module(config: LLMConfig) -> None:
     score_cols[1].metric("Ошибки", counts["error"])
     score_cols[2].metric("Предупреждения", counts["warning"])
     score_cols[3].metric("Проверено", counts["ok"])
+    st.markdown(
+        f"""
+        <div class="result-summary">
+            <span class="result-badge success">
+                Соответствие · {"—" if analysis_failed else f"{analysis['score']}/100"}
+            </span>
+            <span class="result-badge error">Ошибки · {counts["error"]}</span>
+            <span class="result-badge warning">
+                Предупреждения · {counts["warning"]}
+            </span>
+            <span class="result-badge info">Проверено · {counts["ok"]}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     if analysis_failed:
         st.warning(analysis["summary"])
     else:
         st.info(analysis["summary"])
 
     crm_findings = drawing_crm_candidates(analysis["findings"])
-    with st.expander("Визуальный результат", expanded=True):
+    drawing_col, findings_col = st.columns([1.45, 1], gap="large")
+    with drawing_col:
+        st.markdown("**Чертёж с наложением**")
         st.markdown(
             """
             <div class="drawing-legend">
-                <span style="color:#b52f44">■ Ошибка</span>
-                <span style="color:#a97400">■ Предупреждение</span>
-                <span style="color:#087657">■ Проверено</span>
+                <span style="color:#d93f4c">■ Ошибка</span>
+                <span style="color:#e8a317">■ Предупреждение</span>
+                <span style="color:#12a150">■ Проверено</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -4658,98 +5038,31 @@ def render_drawing_module(config: LLMConfig) -> None:
             for limitation in analysis["limitations"]:
                 st.markdown(f"- {limitation}")
 
-    with st.expander(
-        f"Детализированные замечания · {len(analysis['findings'])}",
-        expanded=False,
-    ):
-        for finding in analysis["findings"]:
-            render_drawing_card(finding)
-            if finding.get("bbox"):
-                st.caption(f"Локализация bbox: {finding['bbox']}")
-
-    if not analysis_failed and crm_findings:
-        error_count = sum(
-            1 for finding in crm_findings if finding["severity"] == "error"
+    with findings_col:
+        severity_filter = st.selectbox(
+            "Фильтр замечаний",
+            ["Все", "Ошибки", "Предупреждения", "Проверенные"],
+            key="drawing_severity_filter",
         )
-        warning_count = len(crm_findings) - error_count
-        with st.expander("Передать замечания в CRM", expanded=False):
-            st.caption(
-                f"К отправке: {len(crm_findings)}. "
-                f"Ошибок: {error_count}, предупреждений: {warning_count}."
-            )
-            with st.form("drawing_to_crm_form"):
-                owner_choice = st.selectbox(
-                    "Кому назначить",
-                    DRAWING_CRM_OWNERS,
-                    key="drawing_crm_owner",
-                )
-                custom_owner = ""
-                if owner_choice == "Другое":
-                    custom_owner = st.text_input(
-                        "Свой ответственный",
-                        placeholder="Например: BIM-координатор",
-                        key="drawing_crm_custom_owner",
-                    )
-                priority_choice = st.selectbox(
-                    "Приоритет",
-                    [DRAWING_CRM_AUTO_PRIORITY, *TASK_PRIORITIES],
-                    key="drawing_crm_priority",
-                    help=(
-                        "«По важности замечания» назначит высокий приоритет ошибкам "
-                        "и средний предупреждениям."
-                    ),
-                )
-                default_due_days = 3 if error_count else 7
-                due_date = st.date_input(
-                    "Срок выполнения",
-                    value=date.today() + timedelta(days=default_due_days),
-                    key="drawing_crm_due_date",
-                )
-                st.caption(
-                    "Будут созданы отдельные задачи в CRM с источником "
-                    "«AI Drawing Checker». Одинаковые задачи повторно не добавляются."
-                )
-                submitted = st.form_submit_button(
-                    "Отправить в CRM",
-                    type="primary",
-                    width="stretch",
-                )
-
-            if submitted:
-                resolved_owner = (
-                    custom_owner.strip()
-                    if owner_choice == "Другое"
-                    else owner_choice
-                )
-                if not resolved_owner:
-                    st.error("Укажите ответственного за исправление замечаний.")
-                else:
-                    due_days = max(0, (due_date - date.today()).days)
-                    added = 0
-                    for finding in crm_findings:
-                        if add_task(
-                            title=f"Чертёж: {finding['title']}",
-                            owner=resolved_owner,
-                            module="Проверка чертежей",
-                            priority=drawing_crm_priority(
-                                finding["severity"],
-                                priority_choice,
-                            ),
-                            due_days=due_days,
-                            source="AI Drawing Checker",
-                        ):
-                            added += 1
-                    if added:
-                        st.success(
-                            f"В CRM отправлено задач: {added}. "
-                            f"Ответственный: {resolved_owner}. "
-                            f"Срок: {due_date.strftime('%d.%m.%Y')}."
-                        )
-                    else:
-                        st.info(
-                            "Эти замечания уже есть в CRM. "
-                            "Повторные задачи не создавались."
-                        )
+        severity_map = {
+            "Все": None,
+            "Ошибки": "error",
+            "Предупреждения": "warning",
+            "Проверенные": "ok",
+        }
+        selected_severity = severity_map[severity_filter]
+        filtered_findings = [
+            finding
+            for finding in analysis["findings"]
+            if selected_severity is None or finding.get("severity") == selected_severity
+        ]
+        if filtered_findings:
+            for finding in filtered_findings:
+                render_drawing_card(finding)
+                if finding.get("bbox"):
+                    st.caption(f"Локализация bbox: {finding['bbox']}")
+        else:
+            st.caption("Нет замечаний с выбранным уровнем.")
 
     report = drawing_report_markdown(
         analysis,
@@ -4774,7 +5087,7 @@ def render_drawing_module(config: LLMConfig) -> None:
         pdf_report = None
         st.error(f"Не удалось сформировать PDF-отчёт: {exc}")
 
-    download_png, download_md, download_pdf = st.columns(3)
+    download_png, download_md, download_pdf, tasks_col = st.columns(4)
     download_png.download_button(
         "Скачать PNG",
         data=st.session_state.drawing_overlay_bytes or b"",
@@ -4798,6 +5111,98 @@ def render_drawing_module(config: LLMConfig) -> None:
         width="stretch",
         disabled=pdf_report is None,
     )
+    with tasks_col:
+        with st.popover(
+            ":material/add_task: Добавить в задачи",
+            width="stretch",
+            disabled=analysis_failed or not crm_findings,
+        ):
+            if not crm_findings:
+                st.caption("В результате нет ошибок или предупреждений для задач.")
+            else:
+                error_count = sum(
+                    1
+                    for finding in crm_findings
+                    if finding["severity"] == "error"
+                )
+                warning_count = len(crm_findings) - error_count
+                st.caption(
+                    f"К отправке: {len(crm_findings)}. "
+                    f"Ошибок: {error_count}, предупреждений: {warning_count}."
+                )
+                with st.form("drawing_to_crm_form"):
+                    owner_choice = st.selectbox(
+                        "Кому назначить",
+                        DRAWING_CRM_OWNERS,
+                        key="drawing_crm_owner",
+                    )
+                    custom_owner = ""
+                    if owner_choice == "Другое":
+                        custom_owner = st.text_input(
+                            "Свой ответственный",
+                            placeholder="Например: BIM-координатор",
+                            key="drawing_crm_custom_owner",
+                        )
+                    priority_choice = st.selectbox(
+                        "Приоритет",
+                        [DRAWING_CRM_AUTO_PRIORITY, *TASK_PRIORITIES],
+                        key="drawing_crm_priority",
+                        help=(
+                            "«По важности замечания» назначит высокий приоритет ошибкам "
+                            "и средний предупреждениям."
+                        ),
+                    )
+                    default_due_days = 3 if error_count else 7
+                    due_date = st.date_input(
+                        "Срок выполнения",
+                        value=date.today() + timedelta(days=default_due_days),
+                        key="drawing_crm_due_date",
+                    )
+                    st.caption(
+                        "Будут созданы отдельные задачи в CRM с источником "
+                        "«AI Drawing Checker». Одинаковые задачи повторно не добавляются."
+                    )
+                    submitted = st.form_submit_button(
+                        "Отправить в задачи",
+                        type="primary",
+                        width="stretch",
+                    )
+
+                if submitted:
+                    resolved_owner = (
+                        custom_owner.strip()
+                        if owner_choice == "Другое"
+                        else owner_choice
+                    )
+                    if not resolved_owner:
+                        st.error("Укажите ответственного за исправление замечаний.")
+                    else:
+                        due_days = max(0, (due_date - date.today()).days)
+                        added = 0
+                        for finding in crm_findings:
+                            if add_task(
+                                title=f"Чертёж: {finding['title']}",
+                                owner=resolved_owner,
+                                module="Проверка чертежей",
+                                priority=drawing_crm_priority(
+                                    finding["severity"],
+                                    priority_choice,
+                                ),
+                                due_days=due_days,
+                                source="AI Drawing Checker",
+                            ):
+                                added += 1
+                        if added:
+                            st.success(
+                                f"В CRM отправлено задач: {added}. "
+                                f"Ответственный: {resolved_owner}. "
+                                f"Срок: {due_date.strftime('%d.%m.%Y')}."
+                            )
+                        else:
+                            st.info(
+                                "Эти замечания уже есть в CRM. "
+                                "Повторные задачи не создавались."
+                            )
 
 
 def render_overview(config: LLMConfig) -> None:
@@ -4808,61 +5213,56 @@ def render_overview(config: LLMConfig) -> None:
         if st.session_state.doc_analysis
         else None
     )
-    mentor_score = (
-        st.session_state.mentor_result.get("overall_score", 0)
-        if st.session_state.mentor_result
-        else None
-    )
     drawing_score = (
         st.session_state.drawing_analysis.get("score", 0)
         if st.session_state.drawing_analysis
         else None
     )
-    provider_status = (
-        f"Ollama · {config.model}"
-        if config.mode == "local"
-        else f"{config.provider} · {'настроен' if llm_ready(config) else 'нет ключа'}"
-    )
     with st.container(key="overview_metrics"):
-        columns = st.columns(5, gap="small")
+        columns = st.columns(4, gap="small")
         columns[0].metric(
             "Готовность MVP",
             f"{readiness:.0f}%",
             f"{overdue} просрочено" if overdue else "без просрочек",
         )
-        columns[1].metric(
-            "Документы",
-            f"{doc_score}/100" if doc_score is not None else "Не запущен",
-        )
-        columns[2].metric(
-            "Чертежи",
-            f"{drawing_score}/100" if drawing_score is not None else "Не запущен",
-        )
+        with columns[1]:
+            with st.container(key="home_documents_metric"):
+                st.metric(
+                    "Документы",
+                    f"{doc_score}/100" if doc_score is not None else "—",
+                    "ещё не запускали" if doc_score is None else None,
+                    delta_color="off",
+                )
+        with columns[2]:
+            with st.container(key="home_drawings_metric"):
+                st.metric(
+                    "Чертежи",
+                    f"{drawing_score}/100" if drawing_score is not None else "—",
+                    "ещё не запускали" if drawing_score is None else None,
+                    delta_color="off",
+                )
         columns[3].metric(
-            "Ментор",
-            f"{mentor_score}/100" if mentor_score is not None else "Не запущен",
-        )
-        columns[4].metric(
-            "База знаний",
+            "Источники",
             len(st.session_state.knowledge_docs),
-            help=provider_status,
         )
 
 
 def render_home(config: LLMConfig) -> None:
-    render_ai_status(config)
     render_overview(config)
     st.markdown("## Быстрый старт")
-    columns = st.columns(5, gap="small")
+    columns = st.columns(4, gap="small")
     for column, (icon, title, description, section, key) in zip(
         columns, QUICK_START_ITEMS
     ):
         with column:
             with st.container(border=True, key=key):
+                icon_name = icon.removeprefix(":material/").removesuffix(":")
                 st.markdown(
                     f"""
                     <div class="quick-card-head">
-                        <span class="quick-card-icon">{icon}</span>
+                        <span class="quick-card-icon material-symbols-rounded">
+                            {html.escape(icon_name)}
+                        </span>
                         <strong>{html.escape(title)}</strong>
                     </div>
                     <p class="quick-card-description">{html.escape(description)}</p>
@@ -4877,11 +5277,74 @@ def render_home(config: LLMConfig) -> None:
                     args=(section,),
                 )
 
+    st.markdown("## Ближайшие задачи")
+    open_tasks = sorted(
+        [
+            task
+            for task in st.session_state.tasks
+            if task.get("status") != "Готово"
+        ],
+        key=lambda task: (
+            task_urgency(task)["rank"],
+            str(task.get("due_date", "")),
+            -PRIORITY_WEIGHTS.get(task.get("priority", "Средний"), 1.5),
+        ),
+    )[:3]
+    if open_tasks:
+        rows = "".join(
+            '<div class="home-task-row">'
+            "<div>"
+            f'<strong>{html.escape(str(task.get("title", "Задача")))}</strong>'
+            f'<span>{html.escape(str(task.get("owner", "Команда")))} · '
+            f'{html.escape(str(task.get("status", "Бэклог")))}</span>'
+            "</div>"
+            f'<span>{html.escape(task_urgency(task)["label"])}</span>'
+            "</div>"
+            for task in open_tasks
+        )
+        st.markdown(
+            f'<div class="home-task-list">{rows}</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.success("Открытых задач нет.")
+    st.button(
+        "Открыть",
+        key="open_tasks_from_home",
+        width="stretch",
+        on_click=navigate_to_section,
+        args=(TASKS_SECTION,),
+    )
+
+    st.markdown("## Как начать за 3 шага")
+    st.markdown(
+        """
+        <div class="steps-grid">
+            <div class="guide-card">
+                <span class="guide-number">1</span>
+                <strong>Настройте ИИ</strong>
+                <p>Выберите облачную модель или локальный режим Ollama.</p>
+            </div>
+            <div class="guide-card">
+                <span class="guide-number">2</span>
+                <strong>Загрузите материал</strong>
+                <p>Добавьте документ или архитектурный чертёж проекта.</p>
+            </div>
+            <div class="guide-card">
+                <span class="guide-number">3</span>
+                <strong>Получите результат</strong>
+                <p>Проверьте отчёт и добавьте нужные действия в задачи.</p>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
 
 def main() -> None:
     st.set_page_config(
         page_title=APP_NAME,
-        page_icon="🚀",
+        page_icon=":material/rocket_launch:",
         layout="wide",
         initial_sidebar_state="collapsed",
         menu_items={
@@ -4893,8 +5356,8 @@ def main() -> None:
     )
     inject_styles()
     initialize_state()
-    config = render_sidebar()
-    render_header()
+    render_sidebar()
+    config = render_header()
     active_section = render_navigation()
 
     if active_section == HOME_SECTION:
@@ -4903,12 +5366,10 @@ def main() -> None:
         render_document_module(config)
     elif active_section == DRAWING_SECTION:
         render_drawing_module(config)
-    elif active_section == MENTOR_SECTION:
-        render_mentor_module(config)
-    elif active_section == KNOWLEDGE_SECTION:
-        render_student_module(config)
     elif active_section == TASKS_SECTION:
         render_crm_module()
+    elif active_section == AI_ASSISTANT_SECTION:
+        render_ai_assistant_module(config)
 
 
 if __name__ == "__main__":
