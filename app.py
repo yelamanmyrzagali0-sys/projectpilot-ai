@@ -358,13 +358,6 @@ def inject_styles() -> None:
         [data-testid="stMainMenu"] {
             left: 14rem !important;
         }
-        .stApp:has([data-testid="stSidebar"][data-collapsed="false"])
-        [data-testid="stToolbarActions"],
-        .stApp:has([data-testid="stSidebar"][data-collapsed="false"])
-        [data-testid="stMainMenu"] {
-            opacity: 1;
-            pointer-events: auto;
-        }
         [data-testid="stButtonGroup"],
         [data-testid="stSegmentedControl"] {
             margin-bottom: 1.25rem;
@@ -976,6 +969,13 @@ def inject_styles() -> None:
             [data-testid="stToolbarActions"],
             [data-testid="stMainMenu"] {
                 bottom: calc(4.1rem + env(safe-area-inset-bottom)) !important;
+            }
+            .stApp:has([data-testid="stSidebar"][data-collapsed="false"])
+            [data-testid="stToolbarActions"],
+            .stApp:has([data-testid="stSidebar"][data-collapsed="false"])
+            [data-testid="stMainMenu"] {
+                opacity: 1;
+                pointer-events: auto;
             }
             .stApp .st-key-mobile_bottom_nav [data-testid="stHorizontalBlock"] {
                 flex-wrap: nowrap !important;
