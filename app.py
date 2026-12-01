@@ -930,7 +930,7 @@ def inject_styles() -> None:
                 padding-left: 0.65rem;
                 padding-right: 0.65rem;
                 padding-top: 3.2rem;
-                padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+                padding-bottom: calc(11rem + env(safe-area-inset-bottom));
             }
             .page-header-copy {
                 margin-bottom: 0.2rem;
@@ -948,12 +948,13 @@ def inject_styles() -> None:
             .st-key-mobile_bottom_nav {
                 position: fixed !important;
                 inset: auto 0 0 0 !important;
+                bottom: calc(3.5rem + env(safe-area-inset-bottom)) !important;
                 z-index: 1005 !important;
                 display: block !important;
                 width: 100vw !important;
                 padding:
                     0.4rem
-                    calc(4.1rem + env(safe-area-inset-right))
+                    0.35rem
                     calc(0.4rem + env(safe-area-inset-bottom))
                     0.35rem !important;
                 border-top: 1px solid var(--line);
@@ -972,7 +973,7 @@ def inject_styles() -> None:
             }
             [data-testid="stToolbarActions"],
             [data-testid="stMainMenu"] {
-                bottom: calc(4.1rem + env(safe-area-inset-bottom)) !important;
+                bottom: calc(8.8rem + env(safe-area-inset-bottom)) !important;
             }
             .stApp:has([data-testid="stSidebar"][data-collapsed="false"])
             [data-testid="stToolbarActions"],
