@@ -292,6 +292,15 @@ def inject_styles() -> None:
             border-color: #1f4fd1;
             background: white;
         }
+        [data-testid="stSidebar"] [data-testid="stPopoverButton"] {
+            border-color: rgba(255, 255, 255, 0.34) !important;
+            background: rgba(255, 255, 255, 0.96) !important;
+            color: #0f1b33 !important;
+        }
+        [data-testid="stSidebar"] [data-testid="stPopoverButton"] *,
+        [data-testid="stSidebar"] [data-testid="stPopoverButton"] p {
+            color: #0f1b33 !important;
+        }
         .brand-card {
             padding: 0.95rem 1rem;
             margin-bottom: 1rem;
@@ -1331,7 +1340,7 @@ def llm_config_issue(config: LLMConfig) -> str:
     return api_key_issue(config.api_key)
 
 
-def render_sidebar() -> None:
+def render_sidebar() -> LLMConfig:
     with st.sidebar:
         st.markdown(
             """
@@ -1340,6 +1349,13 @@ def render_sidebar() -> None:
                 <span>Аудит, чертежи, задачи и ИИ-помощник</span>
             </div>
             """,
+            unsafe_allow_html=True,
+        )
+
+        status_placeholder = st.empty()
+        config = render_ai_settings()
+        status_placeholder.markdown(
+            ai_status_markup(config),
             unsafe_allow_html=True,
         )
 
@@ -1361,6 +1377,7 @@ def render_sidebar() -> None:
         '<div class="sidebar-hover-zone" aria-hidden="true"></div>',
         unsafe_allow_html=True,
     )
+    return config
 
 
 def navigate_to_section(section: str) -> None:
@@ -1598,23 +1615,16 @@ def render_ai_settings() -> LLMConfig:
     return config
 
 
-def render_header() -> LLMConfig:
-    left, right = st.columns([4.6, 1.4], vertical_alignment="center")
-    with left:
-        st.markdown(
-            """
-            <div class="page-header-copy">
-                <h1>ProjectPilot AI</h1>
-                <p>Аудит документов, проверка чертежей, задачи и ИИ-помощник в одном месте</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with right:
-        status_placeholder = st.empty()
-        config = render_ai_settings()
-        status_placeholder.markdown(ai_status_markup(config), unsafe_allow_html=True)
-    return config
+def render_header() -> None:
+    st.markdown(
+        """
+        <div class="page-header-copy">
+            <h1>ProjectPilot AI</h1>
+            <p>Аудит документов, проверка чертежей, задачи и ИИ-помощник в одном месте</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def call_llm(
@@ -5550,8 +5560,8 @@ def main() -> None:
     )
     inject_styles()
     initialize_state()
-    render_sidebar()
-    config = render_header()
+    config = render_sidebar()
+    render_header()
     active_section = render_navigation()
 
     if active_section == HOME_SECTION:
