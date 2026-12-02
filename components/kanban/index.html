@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --ink: #0f1b33;
+      --muted: #687386;
+      --line: #e3e8f0;
+      --surface: #ffffff;
+      --brand: #1f4fd1;
+      --success: #12a150;
+      --warning: #e8a317;
+      --error: #d93f4c;
+      --info: #2f80ed;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--ink);
+    }
+
+    body {
+      overflow: hidden;
+    }
+
+    #root {
+      width: 100%;
+    }
+
+    .board-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin: 0 0 0.65rem;
+    }
+
+    .board-hint {
+      color: var(--muted);
+      font-size: 0.78rem;
+      line-height: 1.35;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      align-items: start;
+    }
+
+    .column {
+      min-width: 0;
+      padding: 0.45rem;
+      border: 1px solid transparent;
+      border-radius: 15px;
+      transition:
+        border-color 140ms ease,
+        background-color 140ms ease,
+        box-shadow 140ms ease;
+    }
+
+    .column.drop-target {
+      border-color: rgba(31, 79, 209, 0.46);
+      background: rgba(31, 79, 209, 0.045);
+      box-shadow: inset 0 0 0 1px rgba(31, 79, 209, 0.08);
+    }
+
+    .column-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.45rem 0.55rem;
+      margin-bottom: 0.5rem;
+      border-radius: 10px;
+      background: rgba(31, 79, 209, 0.07);
+      color: var(--ink);
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .count {
+      min-width: 1.4rem;
+      padding: 0.12rem 0.38rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--brand);
+      text-align: center;
+      font-size: 0.72rem;
+    }
+
+    .column-list {
+      display: flex;
+      min-height: 88px;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .empty-column {
+      display: grid;
+      min-height: 84px;
+      place-items: center;
+      padding: 0.8rem;
+      border: 1px dashed #ccd5e3;
+      border-radius: 12px;
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-align: center;
+    }
+
+    .task-card {
+      position: relative;
+      padding: 0.78rem;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: 0 7px 18px rgba(15, 27, 51, 0.055);
+      cursor: grab;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .task-card::before {
+      content: "";
+      display: block;
+      height: 4px;
+      margin: -0.13rem 0 0.65rem;
+      border-radius: 999px;
+      background: var(--info);
+    }
+
+    .task-card.overdue::before,
+    .task-card.today::before,
+    .task-card.urgent::before {
+      background: var(--error);
+    }
+
+    .task-card.soon::before {
+      background: var(--warning);
+    }
+
+    .task-card.done::before {
+      background: var(--success);
+    }
+
+    .task-card.dragging {
+      opacity: 0.34;
+    }
+
+    .task-card.drag-source {
+      cursor: grabbing;
+    }
+
+    .urgency {
+      display: inline-flex;
+      max-width: 100%;
+      margin-bottom: 0.55rem;
+      padding: 0.16rem 0.48rem;
+      border: 1px solid rgba(47, 128, 237, 0.22);
+      border-radius: 999px;
+      background: #ecf4ff;
+      color: #1f5db3;
+      font-size: 0.69rem;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .task-card.overdue .urgency,
+    .task-card.today .urgency,
+    .task-card.urgent .urgency {
+      border-color: rgba(217, 63, 76, 0.24);
+      background: #fdecee;
+      color: #b52f3b;
+    }
+
+    .task-card.soon .urgency {
+      border-color: rgba(232, 163, 23, 0.28);
+      background: #fff7e4;
+      color: #8a5b00;
+    }
+
+    .task-card.done .urgency {
+      border-color: rgba(18, 161, 80, 0.24);
+      background: #eaf8f0;
+      color: #0b7d3e;
+    }
+
+    .task-title {
+      margin: 0 0 0.6rem;
+      color: var(--ink);
+      font-size: 0.91rem;
+      font-weight: 650;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .task-meta {
+      margin-bottom: 0.62rem;
+      color: var(--muted);
+      font-size: 0.73rem;
+      line-height: 1.4;
+    }
+
+    .status-label {
+      display: block;
+      margin-bottom: 0.22rem;
+      color: var(--muted);
+      font-size: 0.66rem;
+      font-weight: 650;
+    }
+
+    .status-select {
+      width: 100%;
+      min-height: 2.2rem;
+      padding: 0.35rem 2rem 0.35rem 0.65rem;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #ffffff;
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.8rem;
+    }
+
+    .drag-ghost {
+      position: fixed;
+      z-index: 99999;
+      width: var(--ghost-width);
+      pointer-events: none;
+      opacity: 0.96;
+      transform: translate(-10000px, -10000px);
+      box-shadow: 0 18px 42px rgba(15, 27, 51, 0.24);
+      rotate: -1deg;
+    }
+
+    .drag-ghost::after {
+      content: "Перетащите в нужную колонку";
+      display: block;
+      margin-top: 0.45rem;
+      color: var(--brand);
+      font-size: 0.68rem;
+      font-weight: 700;
+    }
+
+    body.drag-active,
+    body.drag-active * {
+      cursor: grabbing !important;
+    }
+
+    @media (max-width: 700px) {
+      .board-head {
+        display: block;
+        margin-bottom: 0.5rem;
+      }
+
+      .board-hint {
+        font-size: 0.75rem;
+      }
+
+      .board {
+        display: flex;
+        gap: 0.6rem;
+        padding-bottom: 0.35rem;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scrollbar-width: thin;
+      }
+
+      .column {
+        flex: 0 0 min(84vw, 320px);
+        scroll-snap-align: start;
+      }
+
+      .status-select {
+        min-height: 2.35rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    (() => {
+      const root = document.getElementById("root");
+      let currentArgs = { tasks: [], statuses: [] };
+      let eventCounter = 0;
+
+      function send(type, payload = {}) {
+        window.parent.postMessage(
+          { isStreamlitMessage: true, type, ...payload },
+          "*"
+        );
+      }
+
+      function setHeight() {
+        requestAnimationFrame(() => {
+          send("streamlit:setFrameHeight", {
+            height: Math.max(140, document.documentElement.scrollHeight)
+          });
+        });
+      }
+
+      function emitMove(taskId, status) {
+        eventCounter += 1;
+        send("streamlit:setComponentValue", {
+          dataType: "json",
+          value: {
+            action: "move",
+            task_id: taskId,
+            status,
+            event_id: `${Date.now()}-${eventCounter}`
+          }
+        });
+      }
+
+      function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function renderTaskCard(task) {
+        const card = element("article", `task-card ${task.urgency_level || ""}`);
+        card.dataset.taskId = task.id;
+        card.dataset.status = task.status;
+        card.setAttribute("aria-label", `Задача ${task.title}. ${task.status}`);
+        card.tabIndex = 0;
+
+        card.appendChild(element("span", "urgency", task.urgency_label || "Без срока"));
+        card.appendChild(element("h3", "task-title", task.title));
+        card.appendChild(
+          element(
+            "div",
+            "task-meta",
+            `${task.owner || "Команда"} · ${task.priority || "Средний"} · до ${task.due_date || "—"}`
+          )
+        );
+
+        const label = element("label", "status-label", "Статус");
+        const select = element("select", "status-select");
+        const selectId = `status-${task.id}`;
+        label.htmlFor = selectId;
+        select.id = selectId;
+        select.setAttribute("aria-label", `Статус задачи «${task.title}»`);
+        for (const status of currentArgs.statuses) {
+          const option = element("option", "", status);
+          option.value = status;
+          select.appendChild(option);
+        }
+        select.value = task.status;
+        select.addEventListener("change", () => {
+          if (select.value !== task.status) {
+            emitMove(task.id, select.value);
+            select.disabled = true;
+          }
+        });
+        card.append(label, select);
+
+        card.addEventListener("pointerdown", (event) => startPress(event, card));
+        return card;
+      }
+
+      function renderColumn(status) {
+        const column = element("section", "column");
+        column.dataset.status = status;
+        const tasks = currentArgs.tasks
+          .filter((task) => task.status === status)
+          .sort((left, right) => Number(left.rank) - Number(right.rank));
+
+        const title = element("div", "column-title");
+        title.append(
+          element("span", "", status),
+          element("span", "count", String(tasks.length))
+        );
+        column.appendChild(title);
+
+        const list = element("div", "column-list");
+        if (tasks.length === 0) {
+          list.appendChild(element("div", "empty-column", "Перетащите задачу сюда"));
+        } else {
+          for (const task of tasks) list.appendChild(renderTaskCard(task));
+        }
+        column.appendChild(list);
+        return column;
+      }
+
+      function render(args) {
+        if (args) currentArgs = args;
+        root.replaceChildren();
+        const boardHead = element("div", "board-head");
+        boardHead.appendChild(
+          element(
+            "div",
+            "board-hint",
+            "Нажмите и удерживайте карточку, затем перетащите её в нужную колонку."
+          )
+        );
+        const board = element("div", "board");
+        for (const status of currentArgs.statuses) {
+          board.appendChild(renderColumn(status));
+        }
+        root.append(boardHead, board);
+        setHeight();
+      }
+
+      function clearDropTargets() {
+        document.querySelectorAll(".column.drop-target").forEach((node) => {
+          node.classList.remove("drop-target");
+        });
+      }
+
+      function startPress(event, card) {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (event.target.closest("select, button, a, input, textarea")) return;
+
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const pointerId = event.pointerId;
+        let holdTimer = null;
+        let active = null;
+        let ghost = null;
+        let dropColumn = null;
+        let scrollFrame = null;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        const cleanup = () => {
+          if (holdTimer) window.clearTimeout(holdTimer);
+          if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
+          card.classList.remove("dragging", "drag-source");
+          card.removeAttribute("aria-grabbed");
+          if (ghost) ghost.remove();
+          document.body.classList.remove("drag-active");
+          clearDropTargets();
+          document.removeEventListener("pointermove", onMove);
+          document.removeEventListener("pointerup", onUp);
+          document.removeEventListener("pointercancel", onCancel);
+        };
+
+        const updateDropTarget = (x, y) => {
+          clearDropTargets();
+          dropColumn =
+            document.elementFromPoint(x, y)?.closest(".column") || null;
+          if (dropColumn) dropColumn.classList.add("drop-target");
+        };
+
+        const startDrag = () => {
+          const rect = card.getBoundingClientRect();
+          active = true;
+          card.classList.add("dragging", "drag-source");
+          card.setAttribute("aria-grabbed", "true");
+          document.body.classList.add("drag-active");
+          ghost = card.cloneNode(true);
+          ghost.classList.remove("dragging", "drag-source");
+          ghost.classList.add("drag-ghost");
+          ghost.style.setProperty("--ghost-width", `${rect.width}px`);
+          offsetX = startX - rect.left;
+          offsetY = startY - rect.top;
+          document.body.appendChild(ghost);
+          try {
+            card.setPointerCapture(pointerId);
+          } catch (_error) {
+            // Synthetic events and older browsers may not support capture.
+          }
+          updateDropTarget(startX, startY);
+          autoScroll();
+        };
+
+        const autoScroll = () => {
+          if (!active) return;
+          const board = root.querySelector(".board");
+          if (!board) return;
+          const x = lastPointerX;
+          if (x < 52) board.scrollLeft -= 12;
+          if (x > window.innerWidth - 52) board.scrollLeft += 12;
+          scrollFrame = window.requestAnimationFrame(autoScroll);
+        };
+
+        let lastPointerX = startX;
+        let lastPointerY = startY;
+        const onMove = (moveEvent) => {
+          if (!active) {
+            const moved = (
+              Math.abs(moveEvent.clientX - startX) > 8 ||
+              Math.abs(moveEvent.clientY - startY) > 8
+            );
+            if (!moved) return;
+            if (moveEvent.pointerType === "mouse") {
+              window.clearTimeout(holdTimer);
+              startDrag();
+            } else {
+              cleanup();
+              return;
+            }
+          }
+          moveEvent.preventDefault();
+          lastPointerX = moveEvent.clientX;
+          lastPointerY = moveEvent.clientY;
+          if (ghost) {
+            ghost.style.transform = `translate(${lastPointerX - offsetX}px, ${lastPointerY - offsetY}px)`;
+          }
+          updateDropTarget(lastPointerX, lastPointerY);
+        };
+
+        const onUp = () => {
+          const targetStatus = dropColumn?.dataset.status || null;
+          const sourceStatus = card.dataset.status;
+          cleanup();
+          if (targetStatus && targetStatus !== sourceStatus) {
+            emitMove(card.dataset.taskId, targetStatus);
+          }
+        };
+
+        const onCancel = () => cleanup();
+
+        document.addEventListener("pointermove", onMove, { passive: false });
+        document.addEventListener("pointerup", onUp);
+        document.addEventListener("pointercancel", onCancel);
+        holdTimer = window.setTimeout(startDrag, 180);
+      }
+
+      window.addEventListener("message", (event) => {
+        if (event.data?.type === "streamlit:render") {
+          render(event.data.args || {});
+        }
+      });
+
+      const resizeObserver = new ResizeObserver(setHeight);
+      resizeObserver.observe(root);
+      send("streamlit:componentReady", { apiVersion: 1 });
+      render(currentArgs);
+    })();
+  </script>
+</body>
+</html>

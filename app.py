@@ -9,12 +9,14 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pymupdf
 import requests
 import streamlit as st
+from streamlit.components.v1 import declare_component
 from dotenv import load_dotenv
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from reportlab.lib import colors
@@ -67,6 +69,10 @@ PRIORITY_WEIGHTS = {
     "Критический": 3.0,
 }
 TASK_STATUS_ALIASES = {"Бэклог": "Задачи"}
+PROJECTPILOT_KANBAN = declare_component(
+    "projectpilot_kanban",
+    path=str(Path(__file__).resolve().parent / "components" / "kanban"),
+)
 DRAWING_CHECK_TYPES = {
     "dimensions": "Размеры · Dimension Checker",
     "layout": "Планировка · Layout Checker",
@@ -779,6 +785,17 @@ def inject_styles() -> None:
             color: var(--brand);
             font-size: 0.74rem;
             font-weight: 700;
+        }
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
         }
         .drawing-card {
             padding: 0.95rem 1rem;
@@ -3692,68 +3709,67 @@ def readiness_metrics(tasks: list[dict[str, Any]]) -> tuple[float, int, int]:
 
 
 def render_kanban(tasks: list[dict[str, Any]]) -> None:
-    def render_task_card(task: dict[str, Any], key_prefix: str) -> None:
+    status_summary = " · ".join(
+        f"{status} · {sum(1 for task in tasks if normalize_task_status(task.get('status')) == status)}"
+        for status in TASK_STATUSES
+    )
+    st.markdown(
+        f'<span class="sr-only">Канбан. {html.escape(status_summary)}</span>',
+        unsafe_allow_html=True,
+    )
+    payload = []
+    for task in tasks:
         urgency = task_urgency(task)
-        with st.container(border=True):
-            st.markdown(
-                f'<div class="task-urgency-line {urgency["level"]}"></div>',
-                unsafe_allow_html=True,
+        payload.append(
+            {
+                "id": str(task["id"]),
+                "title": str(task.get("title", "Задача")),
+                "owner": str(task.get("owner", "Команда")),
+                "status": normalize_task_status(task.get("status")),
+                "priority": str(task.get("priority", "Средний")),
+                "due_date": str(task.get("due_date", "—")),
+                "urgency_level": urgency["level"],
+                "urgency_label": urgency["label"],
+                "rank": urgency["rank"],
+            }
+        )
+
+    move_event = PROJECTPILOT_KANBAN(
+        tasks=payload,
+        statuses=TASK_STATUSES,
+        default=None,
+        key="kanban_drag_component",
+    )
+    if isinstance(move_event, dict) and move_event.get("action") == "move":
+        event_id = str(move_event.get("event_id", ""))
+        task_id = str(move_event.get("task_id", ""))
+        requested_status = str(move_event.get("status", ""))
+        target_status = normalize_task_status(requested_status)
+        if (
+            event_id
+            and requested_status in TASK_STATUSES
+            and event_id != st.session_state.get("kanban_last_event", "")
+        ):
+            current_task = next(
+                (task for task in tasks if str(task.get("id")) == task_id),
+                None,
             )
-            st.markdown(
-                f'<span class="task-urgency {urgency["level"]}">'
-                f'{html.escape(str(urgency["label"]))}</span>',
-                unsafe_allow_html=True,
-            )
-            st.markdown(f"**{task['title']}**")
-            st.markdown(
-                f"""
-                <div class="task-meta">
-                    {html.escape(task.get("owner", "Команда"))} ·
-                    {html.escape(task.get("priority", "Средний"))} ·
-                    до {html.escape(task.get("due_date", "—"))}
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            new_status = st.selectbox(
-                "Статус",
-                TASK_STATUSES,
-                index=TASK_STATUSES.index(normalize_task_status(task.get("status"))),
-                key=f"{key_prefix}_{task['id']}",
-                label_visibility="collapsed",
-            )
-            if new_status != task.get("status"):
-                task["status"] = new_status
+            st.session_state.kanban_last_event = event_id
+            if current_task and normalize_task_status(current_task.get("status")) != target_status:
+                st.session_state.tasks = set_task_status(
+                    st.session_state.tasks,
+                    task_id,
+                    target_status,
+                )
+                st.session_state.kanban_toast = (
+                    f"Задача «{current_task.get('title', task_id)}» "
+                    f"перемещена в «{target_status}»"
+                )
                 st.rerun()
 
-    with st.container(key="kanban_desktop"):
-        for column, status in zip(st.columns(4, gap="small"), TASK_STATUSES):
-            with column:
-                count = sum(1 for task in tasks if task.get("status") == status)
-                st.markdown(
-                    f'<div class="kanban-title">{status} · {count}</div>',
-                    unsafe_allow_html=True,
-                )
-                column_tasks = sorted(
-                    [task for task in tasks if task.get("status") == status],
-                    key=lambda task: task_urgency(task)["rank"],
-                )
-                if not column_tasks:
-                    st.caption("Нет задач")
-                for task in column_tasks:
-                    render_task_card(task, "kanban_desktop")
-
-    with st.container(key="kanban_mobile"):
-        for status in TASK_STATUSES:
-            status_tasks = sorted(
-                [task for task in tasks if task.get("status") == status],
-                key=lambda task: task_urgency(task)["rank"],
-            )
-            with st.expander(f"{status} · {len(status_tasks)}", expanded=False):
-                if not status_tasks:
-                    st.caption("Нет задач")
-                for task in status_tasks:
-                    render_task_card(task, "kanban_mobile")
+    toast_message = st.session_state.pop("kanban_toast", "")
+    if toast_message:
+        st.toast(toast_message)
 
 
 def render_task_editor(tasks: list[dict[str, Any]]) -> None:
