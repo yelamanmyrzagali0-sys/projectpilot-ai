@@ -1119,12 +1119,10 @@ def inject_styles() -> None:
                 width: 100% !important;
                 min-width: 100% !important;
             }
-            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"],
-            [class*="st-key-tasks_metrics"] [data-testid="stHorizontalBlock"] {
+            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] {
                 gap: 0.5rem !important;
             }
-            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
-            [class*="st-key-tasks_metrics"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+            [class*="st-key-overview_metrics"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
                 flex: 0 0 calc(50% - 0.3rem) !important;
                 width: calc(50% - 0.3rem) !important;
                 min-width: calc(50% - 0.3rem) !important;
@@ -3918,20 +3916,8 @@ def render_crm_module() -> None:
     ):
         render_new_task_dialog()
 
-    readiness, done, overdue = readiness_metrics(tasks)
+    readiness, _, _ = readiness_metrics(tasks)
     urgency = urgency_counts(tasks)
-    urgent_count = urgency["overdue"] + urgency["today"] + urgency["urgent"]
-    with st.container(key="tasks_metrics"):
-        metric_cols = st.columns(4, gap="small")
-        metric_cols[0].metric("Всего задач", len(tasks))
-        metric_cols[1].metric(
-            "Срочно",
-            urgent_count,
-            f"{urgency['today']} сегодня" if urgency["today"] else "сегодня нет",
-            delta_color="inverse",
-        )
-        metric_cols[2].metric("Просрочено", overdue)
-        metric_cols[3].metric("Готово", done)
     st.markdown(
         f"""
         <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin:0.15rem 0 0.9rem;">
