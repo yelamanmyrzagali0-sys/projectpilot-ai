@@ -217,8 +217,8 @@ def add_cover(document: Document) -> None:
     subtitle.paragraph_format.space_after = Pt(22)
 
     for label, value in (
-        ("Версия", "1.1"),
-        ("Дата", "30 ноября 2026 года"),
+        ("Версия", "1.2"),
+        ("Дата", "2 декабря 2026 года"),
         ("Назначение", "Учебный проект, подготовка к защите и демонстрация платформы"),
     ):
         paragraph = document.add_paragraph()
@@ -234,15 +234,19 @@ def add_cover(document: Document) -> None:
 def add_contents(document: Document) -> None:
     document.add_paragraph("Содержание", style="Heading 1")
     contents = [
+        "Начните здесь",
         "Назначение платформы",
+        "Что важно знать до начала",
         "Общий маршрут работы",
+        "Подготовка к работе",
+        "Главная",
         "Раздел Документы",
-        "Раздел Проверка чертежей",
+        "Раздел Чертежи",
         "ИИ-помощник: оценка проекта",
         "ИИ-помощник: ответы по базе знаний",
         "ИИ-помощник: завершение задачи",
-        "Раздел CRM и задачи",
-        "Передача данных между разделами",
+        "Раздел Задачи",
+        "Какие данные передаются между разделами",
         "Полный пример для учебного проекта",
         "Какие результаты можно получить",
         "Что проверить перед защитой",
@@ -350,12 +354,25 @@ def parse_blocks(markdown: str):
         if bullet_match:
             flush_paragraph()
             items = []
+            current_text = bullet_match.group(1)
+            index += 1
             while index < len(lines):
-                match = re.match(r"^[-*]\s+(.+)$", lines[index].strip())
-                if not match:
+                candidate = lines[index].strip()
+                match = re.match(r"^[-*]\s+(.+)$", candidate)
+                if match:
+                    items.append(current_text)
+                    current_text = match.group(1)
+                    index += 1
+                    continue
+                if not candidate:
                     break
-                items.append(match.group(1))
+                if candidate.startswith(("#", "|", "```")) or re.match(
+                    r"^\d+\.\s+", candidate
+                ):
+                    break
+                current_text += " " + candidate
                 index += 1
+            items.append(current_text)
             blocks.append(("bullets", items))
             continue
 
@@ -489,7 +506,7 @@ def build_document() -> None:
             continue
         if kind == "paragraph":
             text = block[1]
-            if text in {"Версия 1.1", "Дата: 30 ноября 2026 года"}:
+            if text in {"Версия 1.2", "Дата: 2 декабря 2026 года"}:
                 continue
             paragraph = document.add_paragraph()
             set_paragraph(paragraph)
