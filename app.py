@@ -440,6 +440,16 @@ def inject_styles() -> None:
             padding: 0.2rem;
             box-shadow: none;
         }
+        .st-key-drawing_check_action {
+            justify-content: flex-end;
+        }
+        .st-key-drawing_check_action .stButton > button {
+            width: auto !important;
+            min-width: 10.5rem;
+            min-height: 2.35rem;
+            padding-inline: 1rem;
+            white-space: nowrap;
+        }
         .ai-status {
             display: inline-flex;
             align-items: center;
@@ -5113,12 +5123,17 @@ def render_drawing_module(config: LLMConfig) -> None:
         st.caption(
             "Для Ollama требуется vision-модель, например `qwen2.5vl:3b` или `llava`."
         )
-    run_check = st.button(
-        "Проверить чертёж",
-        type="primary",
-        width="stretch",
-        disabled=not llm_ready(config),
-    )
+    with st.container(
+        key="drawing_check_action",
+        horizontal=True,
+        horizontal_alignment="right",
+    ):
+        run_check = st.button(
+            "Проверить чертёж",
+            type="primary",
+            width="content",
+            disabled=not llm_ready(config),
+        )
 
     norms = parse_drawing_norms(st.session_state.drawing_norms_text)
     if not norms:
