@@ -3998,58 +3998,6 @@ def render_crm_module() -> None:
     else:
         render_task_editor(tasks)
 
-    with st.expander("Завершить задачу", expanded=False):
-        render_assistant_task_closer()
-
-    dataframe = task_dataframe(tasks)
-    csv_bytes = dataframe.to_csv(index=False).encode("utf-8-sig")
-    st.download_button(
-        "Экспорт задач CSV",
-        data=csv_bytes,
-        file_name="project_tasks.csv",
-        mime="text/csv",
-        width="stretch",
-    )
-    with st.expander("Импорт CSV", expanded=False):
-        task_csv = st.file_uploader(
-            "Перетащите CSV или выберите",
-            type=["csv"],
-            key="task_csv",
-        )
-        st.caption("CSV · UTF-8 или CP1251")
-        if task_csv is not None and st.button(
-            "Импортировать",
-            width="stretch",
-            key="import_tasks_button",
-        ):
-            try:
-                raw = task_csv.getvalue()
-                try:
-                    imported = pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")
-                except UnicodeDecodeError:
-                    imported = pd.read_csv(io.BytesIO(raw), encoding="cp1251")
-                if "Задача" not in imported.columns:
-                    raise ValueError("CSV должен содержать колонку «Задача».")
-                added = 0
-                for _, row in imported.iterrows():
-                    title = str(row.get("Задача", "")).strip()
-                    if not title or title.lower() == "nan":
-                        continue
-                    if add_task(
-                        title=title,
-                        owner=str(row.get("Ответственный", "Команда")),
-                        module=str(row.get("Модуль", "Общая работа")),
-                        priority=str(row.get("Приоритет", "Средний")),
-                        status=normalize_task_status(row.get("Статус", "Задачи")),
-                        source="CSV-импорт",
-                    ):
-                        added += 1
-                st.toast(f"Импортировано задач: {added}")
-                if added:
-                    st.rerun()
-            except Exception as exc:
-                st.error(f"Не удалось импортировать CSV: {exc}")
-
 def parse_drawing_norms(raw_text: str) -> list[dict[str, Any]]:
     norms: list[dict[str, Any]] = []
     for index, line in enumerate(raw_text.splitlines(), start=1):
