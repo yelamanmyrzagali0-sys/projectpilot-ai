@@ -419,6 +419,27 @@ def inject_styles() -> None:
             font-size: 0.92rem;
             line-height: 1.5;
         }
+        .st-key-task_header [data-testid="stHorizontalBlock"] {
+            align-items: center;
+        }
+        .st-key-task_header .section-heading {
+            margin-bottom: 0;
+        }
+        .st-key-task_toolbar {
+            justify-content: flex-end;
+        }
+        .st-key-task_toolbar .stButton > button {
+            min-height: 2.35rem;
+            min-width: 7rem;
+            padding-inline: 0.8rem;
+            white-space: nowrap;
+        }
+        .st-key-task_toolbar [data-testid="stButtonGroup"],
+        .st-key-task_toolbar [data-testid="stSegmentedControl"] {
+            margin-bottom: 0;
+            padding: 0.2rem;
+            box-shadow: none;
+        }
         .ai-status {
             display: inline-flex;
             align-items: center;
@@ -1110,6 +1131,12 @@ def inject_styles() -> None:
             }
             .section-heading p {
                 font-size: 0.86rem;
+            }
+            .st-key-task_toolbar {
+                justify-content: flex-start;
+            }
+            .st-key-task_toolbar .stButton > button {
+                width: auto !important;
             }
             .stApp [data-testid="stHorizontalBlock"] {
                 flex-wrap: wrap !important;
@@ -3902,18 +3929,51 @@ def render_new_task_dialog() -> None:
 
 
 def render_crm_module() -> None:
-    render_section_header(
-        "Задачи",
-        "Собирает работу из проверок и рекомендаций в единый план проекта.",
-    )
-
     tasks = st.session_state.tasks
-    if st.button(
-        ":material/add: Задача",
-        type="primary",
-        width="stretch",
-        key="open_new_task_dialog",
-    ):
+
+    with st.container(key="task_header"):
+        heading_column, toolbar_column = st.columns(
+            [5.2, 2.2],
+            gap="medium",
+            vertical_alignment="center",
+        )
+        with heading_column:
+            render_section_header(
+                "Задачи",
+                "Собирает работу из проверок и рекомендаций в единый план проекта.",
+            )
+        with toolbar_column:
+            with st.container(
+                key="task_toolbar",
+                horizontal=True,
+                horizontal_alignment="right",
+                vertical_alignment="center",
+                gap="small",
+                wrap=False,
+            ):
+                create_task = st.button(
+                    ":material/add: Задача",
+                    type="primary",
+                    width="content",
+                    key="open_new_task_dialog",
+                )
+                view = st.segmented_control(
+                    "Представление",
+                    ["Канбан", "Таблица"],
+                    selection_mode="single",
+                    default="Канбан",
+                    key="crm_view",
+                    label_visibility="collapsed",
+                    width="content",
+                    wrap=False,
+                    format_func=lambda value: (
+                        f":material/view_kanban: {value}"
+                        if value == "Канбан"
+                        else f":material/table_rows: {value}"
+                    ),
+                ) or "Канбан"
+
+    if create_task:
         render_new_task_dialog()
 
     readiness, _, _ = readiness_metrics(tasks)
@@ -3933,18 +3993,6 @@ def render_crm_module() -> None:
     )
     st.progress(readiness / 100, text="Взвешенный прогресс проекта")
 
-    view = st.segmented_control(
-        "Представление",
-        ["Канбан", "Таблица"],
-        selection_mode="single",
-        default="Канбан",
-        key="crm_view",
-        format_func=lambda value: (
-            f":material/view_kanban: {value}"
-            if value == "Канбан"
-            else f":material/table_rows: {value}"
-        ),
-    ) or "Канбан"
     if view == "Канбан":
         render_kanban(tasks)
     else:
