@@ -4050,18 +4050,6 @@ def render_crm_module() -> None:
             except Exception as exc:
                 st.error(f"Не удалось импортировать CSV: {exc}")
 
-    with st.expander("Структура учёта задач", expanded=False):
-        st.code(
-            "ID | Задача | Ответственный | Модуль | Статус | Приоритет | "
-            "Срок | Срочность | Оценка, ч | Источник",
-            language="text",
-        )
-        st.caption(
-            "Экспорт совместим с Excel и может использоваться как промежуточный формат "
-            "для последующей интеграции с Notion, Bitrix24 или собственной БД."
-        )
-
-
 def parse_drawing_norms(raw_text: str) -> list[dict[str, Any]]:
     norms: list[dict[str, Any]] = []
     for index, line in enumerate(raw_text.splitlines(), start=1):
