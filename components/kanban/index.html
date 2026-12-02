@@ -52,6 +52,10 @@
       line-height: 1.35;
     }
 
+    .board-hint-touch {
+      display: none;
+    }
+
     .board {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -72,7 +76,7 @@
 
     .column.drop-target {
       border-color: rgba(31, 79, 209, 0.46);
-      background: rgba(31, 79, 209, 0.045);
+      background: rgba(31, 79, 209, 0.075);
       box-shadow: inset 0 0 0 1px rgba(31, 79, 209, 0.08);
     }
 
@@ -119,6 +123,12 @@
       text-align: center;
     }
 
+    .column.drop-target .empty-column {
+      border-color: rgba(31, 79, 209, 0.48);
+      background: rgba(31, 79, 209, 0.055);
+      color: var(--brand);
+    }
+
     .task-card {
       position: relative;
       padding: 0.78rem;
@@ -130,6 +140,10 @@
       touch-action: pan-y;
       user-select: none;
       -webkit-user-select: none;
+      transition:
+        opacity 120ms ease,
+        border-color 120ms ease,
+        box-shadow 120ms ease;
     }
 
     .task-card::before {
@@ -268,6 +282,14 @@
         font-size: 0.75rem;
       }
 
+      .board-hint-mouse {
+        display: none;
+      }
+
+      .board-hint-touch {
+        display: inline;
+      }
+
       .board {
         display: flex;
         gap: 0.6rem;
@@ -295,6 +317,8 @@
       const root = document.getElementById("root");
       let currentArgs = { tasks: [], statuses: [] };
       let eventCounter = 0;
+      let nativeDragTaskId = null;
+      let boardScrollLeft = 0;
 
       function send(type, payload = {}) {
         window.parent.postMessage(
@@ -337,6 +361,7 @@
         card.dataset.status = task.status;
         card.setAttribute("aria-label", `Задача ${task.title}. ${task.status}`);
         card.tabIndex = 0;
+        card.draggable = true;
 
         card.appendChild(element("span", "urgency", task.urgency_label || "Без срока"));
         card.appendChild(element("h3", "task-title", task.title));
@@ -369,12 +394,63 @@
         card.append(label, select);
 
         card.addEventListener("pointerdown", (event) => startPress(event, card));
+        card.addEventListener("dragstart", (event) => {
+          if (!event.dataTransfer) {
+            event.preventDefault();
+            return;
+          }
+          nativeDragTaskId = task.id;
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", task.id);
+          card.setAttribute("aria-grabbed", "true");
+          document.body.classList.add("drag-active");
+          requestAnimationFrame(() => {
+            if (nativeDragTaskId === task.id) {
+              card.classList.add("dragging", "drag-source");
+            }
+          });
+        });
+        card.addEventListener("dragend", () => {
+          finishNativeDrag(card);
+        });
         return card;
       }
 
       function renderColumn(status) {
         const column = element("section", "column");
         column.dataset.status = status;
+        column.addEventListener("dragenter", (event) => {
+          if (!nativeDragTaskId) return;
+          event.preventDefault();
+          clearDropTargets();
+          column.classList.add("drop-target");
+        });
+        column.addEventListener("dragover", (event) => {
+          if (!nativeDragTaskId) return;
+          event.preventDefault();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+          clearDropTargets();
+          column.classList.add("drop-target");
+        });
+        column.addEventListener("dragleave", (event) => {
+          if (!column.contains(event.relatedTarget)) {
+            column.classList.remove("drop-target");
+          }
+        });
+        column.addEventListener("drop", (event) => {
+          if (!nativeDragTaskId) return;
+          event.preventDefault();
+          const taskId =
+            event.dataTransfer?.getData("text/plain") || nativeDragTaskId;
+          const task = currentArgs.tasks.find((item) => item.id === taskId);
+          const sourceCard = Array.from(
+            document.querySelectorAll(".task-card")
+          ).find(
+            (candidate) => candidate.dataset.taskId === taskId
+          );
+          if (sourceCard) finishNativeDrag(sourceCard);
+          if (task && task.status !== status) emitMove(task.id, status);
+        });
         const tasks = currentArgs.tasks
           .filter((task) => task.status === status)
           .sort((left, right) => Number(left.rank) - Number(right.rank));
@@ -398,21 +474,46 @@
 
       function render(args) {
         if (args) currentArgs = args;
+        const previousBoard = root.querySelector(".board");
+        if (previousBoard) boardScrollLeft = previousBoard.scrollLeft;
         root.replaceChildren();
         const boardHead = element("div", "board-head");
         boardHead.appendChild(
           element(
             "div",
             "board-hint",
+            ""
+          )
+        );
+        const hint = boardHead.firstElementChild;
+        hint.append(
+          element(
+            "span",
+            "board-hint-mouse",
+            "Перетащите карточку в нужную колонку и отпустите."
+          ),
+          element(
+            "span",
+            "board-hint-touch",
             "Нажмите и удерживайте карточку, затем перетащите её в нужную колонку."
           )
         );
         const board = element("div", "board");
+        board.addEventListener(
+          "scroll",
+          () => {
+            boardScrollLeft = board.scrollLeft;
+          },
+          { passive: true }
+        );
         for (const status of currentArgs.statuses) {
           board.appendChild(renderColumn(status));
         }
         root.append(boardHead, board);
-        setHeight();
+        requestAnimationFrame(() => {
+          board.scrollLeft = boardScrollLeft;
+          setHeight();
+        });
       }
 
       function clearDropTargets() {
@@ -421,8 +522,17 @@
         });
       }
 
+      function finishNativeDrag(card) {
+        nativeDragTaskId = null;
+        card.classList.remove("dragging", "drag-source");
+        card.setAttribute("aria-grabbed", "false");
+        document.body.classList.remove("drag-active");
+        clearDropTargets();
+      }
+
       function startPress(event, card) {
-        if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (event.pointerType === "mouse") return;
+        if (event.button !== 0) return;
         if (event.target.closest("select, button, a, input, textarea")) return;
 
         const startX = event.clientX;
@@ -497,13 +607,8 @@
               Math.abs(moveEvent.clientY - startY) > 8
             );
             if (!moved) return;
-            if (moveEvent.pointerType === "mouse") {
-              window.clearTimeout(holdTimer);
-              startDrag();
-            } else {
-              cleanup();
-              return;
-            }
+            cleanup();
+            return;
           }
           moveEvent.preventDefault();
           lastPointerX = moveEvent.clientX;
