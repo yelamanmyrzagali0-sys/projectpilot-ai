@@ -60,11 +60,13 @@
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 0.75rem;
-      align-items: start;
+      align-items: stretch;
     }
 
     .column {
+      display: flex;
       min-width: 0;
+      flex-direction: column;
       padding: 0.45rem;
       border: 1px solid transparent;
       border-radius: 15px;
@@ -107,6 +109,7 @@
     .column-list {
       display: flex;
       min-height: 88px;
+      flex: 1;
       flex-direction: column;
       gap: 0.55rem;
     }
@@ -119,6 +122,7 @@
       border: 1px dashed #ccd5e3;
       border-radius: 12px;
       color: var(--muted);
+      flex: 1;
       font-size: 0.76rem;
       text-align: center;
     }
