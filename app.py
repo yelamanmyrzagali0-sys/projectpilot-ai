@@ -134,38 +134,6 @@ LEGACY_SECTION_MAP = {
     "\U0001f4da База знаний": AI_ASSISTANT_SECTION,
     "\u2705 Задачи": TASKS_SECTION,
 }
-QUICK_START_ITEMS = (
-    (
-        ":material/description:",
-        "Документы",
-        "Проверка комплектности и рисков документов.",
-        DOCUMENT_SECTION,
-        "quick_documents",
-    ),
-    (
-        ":material/architecture:",
-        "Чертежи",
-        "Поиск замечаний и цветовая разметка плана.",
-        DRAWING_SECTION,
-        "quick_drawings",
-    ),
-    (
-        ":material/task_alt:",
-        "Задачи",
-        "План работы, сроки и готовность проекта.",
-        TASKS_SECTION,
-        "quick_tasks",
-    ),
-    (
-        ":material/auto_awesome:",
-        "ИИ-помощник",
-        "Ответы, оценка идеи и завершение задач.",
-        AI_ASSISTANT_SECTION,
-        "quick_assistant",
-    ),
-)
-
-
 @dataclass
 class LLMConfig:
     mode: str
@@ -492,45 +460,11 @@ def inject_styles() -> None:
             letter-spacing: 0.035em;
             text-transform: uppercase;
         }
-        .quick-card-head {
-            display: flex;
-            align-items: center;
-            gap: 0.55rem;
-            min-height: 2rem;
-        }
-        .quick-card-icon {
-            display: inline-grid;
-            place-items: center;
-            width: 2rem;
-            height: 2rem;
-            border-radius: 9px;
-            background: rgba(31, 79, 209, 0.08);
-            color: var(--brand);
-            font-family: "Material Symbols Rounded";
-            font-size: 1.18rem;
-            font-weight: 400;
-            font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-            line-height: 1;
-        }
-        .quick-card-head strong {
-            color: var(--ink);
-            font-size: 0.95rem;
-        }
-        .quick-card-description {
-            min-height: 2.6rem;
-            margin: 0.55rem 0 0.4rem;
-            color: var(--muted);
-            font-size: 0.8rem;
-            line-height: 1.4;
-        }
         div[data-testid="stVerticalBlockBorderWrapper"] {
             border-color: var(--line);
             border-radius: 14px;
             background: var(--surface);
             box-shadow: var(--shadow);
-        }
-        [class*="st-key-quick_"] {
-            min-height: 10.5rem;
         }
         .st-key-kanban_mobile {
             display: none;
@@ -557,6 +491,12 @@ def inject_styles() -> None:
             gap: 1rem;
             padding: 1rem;
             border-bottom: 1px solid var(--line);
+            border-left: 4px solid var(--brand);
+            background: linear-gradient(
+                90deg,
+                rgba(31, 79, 209, 0.035),
+                transparent 28%
+            );
         }
         .home-task-row:last-child {
             border-bottom: 0;
@@ -567,47 +507,67 @@ def inject_styles() -> None:
             font-size: 0.9rem;
             font-weight: 600;
         }
-        .home-task-row span {
+        .home-task-row.overdue,
+        .home-task-row.today,
+        .home-task-row.urgent {
+            border-left-color: var(--error);
+        }
+        .home-task-row.soon {
+            border-left-color: var(--warning);
+        }
+        .home-task-row.planned {
+            border-left-color: var(--info);
+        }
+        .home-task-row .home-task-owner {
             color: var(--muted);
             font-size: 0.76rem;
         }
-        .steps-grid {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 0.75rem;
+        .home-task-urgency {
+            padding: 0.22rem 0.55rem;
+            border: 1px solid rgba(47, 128, 237, 0.2);
+            border-radius: 999px;
+            background: #eef5ff;
+            color: #1f5db3;
+            white-space: nowrap;
         }
-        .guide-card {
-            min-height: 7.5rem;
-            padding: 1rem;
-            border: 1px solid var(--line);
-            border-radius: 14px;
-            background: var(--surface);
-            box-shadow: var(--shadow);
+        .home-task-urgency.overdue,
+        .home-task-urgency.today,
+        .home-task-urgency.urgent {
+            border-color: rgba(217, 63, 76, 0.22);
+            background: #fdecee;
+            color: #b52f3b;
         }
-        .guide-number {
-            display: inline-grid;
-            place-items: center;
-            width: 1.75rem;
-            height: 1.75rem;
-            margin-bottom: 0.55rem;
-            border-radius: 50%;
-            background: rgba(31, 79, 209, 0.1);
-            color: var(--brand);
-            font-size: 0.78rem;
-            font-weight: 700;
+        .home-task-urgency.soon {
+            border-color: rgba(232, 163, 23, 0.26);
+            background: #fff7e4;
+            color: #8a5b00;
         }
-        .guide-card strong {
-            display: block;
-            margin-bottom: 0.25rem;
-            color: var(--ink);
-            font-size: 0.9rem;
-            font-weight: 600;
+        .home-task-heading {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 1rem;
         }
-        .guide-card p {
+        .home-task-heading h2 {
             margin: 0;
+            color: var(--ink);
+            font-size: clamp(1.3rem, 1.8vw, 1.55rem);
+            font-weight: 600;
+            letter-spacing: -0.015em;
+        }
+        .home-task-heading p {
+            margin: 0.25rem 0 0;
             color: var(--muted);
-            font-size: 0.8rem;
-            line-height: 1.45;
+            font-size: 0.84rem;
+        }
+        .st-key-home_tasks_action {
+            justify-content: flex-end;
+        }
+        .st-key-home_tasks_action .stButton > button {
+            width: auto !important;
+            min-height: 2.3rem;
+            padding-inline: 0.85rem;
+            white-space: nowrap;
         }
         .empty-state {
             display: flex;
@@ -713,6 +673,22 @@ def inject_styles() -> None:
             color: var(--ink);
             font-size: clamp(1.25rem, 1.8vw, 1.65rem);
             line-height: 1.15;
+        }
+        .st-key-home_readiness_metric [data-testid="stMetric"] {
+            border-top: 3px solid var(--brand);
+            background: linear-gradient(180deg, #f3f6ff 0%, #ffffff 52%);
+        }
+        .st-key-home_documents_metric [data-testid="stMetric"] {
+            border-top: 3px solid var(--info);
+            background: linear-gradient(180deg, #f2f8ff 0%, #ffffff 52%);
+        }
+        .st-key-home_drawings_metric [data-testid="stMetric"] {
+            border-top: 3px solid var(--warning);
+            background: linear-gradient(180deg, #fff9ec 0%, #ffffff 52%);
+        }
+        .st-key-home_sources_metric [data-testid="stMetric"] {
+            border-top: 3px solid var(--success);
+            background: linear-gradient(180deg, #f1fbf6 0%, #ffffff 52%);
         }
         .st-key-home_documents_metric [data-testid^="stMetricDeltaIcon"],
         .st-key-home_drawings_metric [data-testid^="stMetricDeltaIcon"] {
@@ -1164,9 +1140,6 @@ def inject_styles() -> None:
                 width: calc(50% - 0.3rem) !important;
                 min-width: calc(50% - 0.3rem) !important;
             }
-            .steps-grid {
-                grid-template-columns: 1fr;
-            }
             .st-key-kanban_desktop {
                 display: none !important;
             }
@@ -1176,9 +1149,6 @@ def inject_styles() -> None:
             div[data-testid="stMetric"] {
                 min-height: 86px;
                 padding: 0.7rem;
-            }
-            [class*="st-key-quick_"] {
-                min-height: auto;
             }
             .stButton > button,
             .stDownloadButton > button,
@@ -5425,11 +5395,13 @@ def render_overview(config: LLMConfig) -> None:
     )
     with st.container(key="overview_metrics"):
         columns = st.columns(4, gap="small")
-        columns[0].metric(
-            "Готовность MVP",
-            f"{readiness:.0f}%",
-            f"{overdue} просрочено" if overdue else "без просрочек",
-        )
+        with columns[0]:
+            with st.container(key="home_readiness_metric"):
+                st.metric(
+                    "Готовность MVP",
+                    f"{readiness:.0f}%",
+                    f"{overdue} просрочено" if overdue else "без просрочек",
+                )
         with columns[1]:
             with st.container(key="home_documents_metric"):
                 st.metric(
@@ -5446,43 +5418,48 @@ def render_overview(config: LLMConfig) -> None:
                     "ещё не запускали" if drawing_score is None else None,
                     delta_color="off",
                 )
-        columns[3].metric(
-            "Источники",
-            len(st.session_state.knowledge_docs),
-        )
+        with columns[3]:
+            with st.container(key="home_sources_metric"):
+                st.metric(
+                    "Источники",
+                    len(st.session_state.knowledge_docs),
+                )
 
 
 def render_home(config: LLMConfig) -> None:
     render_overview(config)
-    st.markdown("## Быстрый старт")
-    columns = st.columns(4, gap="small")
-    for column, (icon, title, description, section, key) in zip(
-        columns, QUICK_START_ITEMS
-    ):
-        with column:
-            with st.container(border=True, key=key):
-                icon_name = icon.removeprefix(":material/").removesuffix(":")
-                st.markdown(
-                    f"""
-                    <div class="quick-card-head">
-                        <span class="quick-card-icon material-symbols-rounded">
-                            {html.escape(icon_name)}
-                        </span>
-                        <strong>{html.escape(title)}</strong>
-                    </div>
-                    <p class="quick-card-description">{html.escape(description)}</p>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                st.button(
-                    "Открыть",
-                    key=f"open_{key}",
-                    width="stretch",
-                    on_click=navigate_to_section,
-                    args=(section,),
-                )
 
-    st.markdown("## Ближайшие задачи")
+    heading_column, action_column = st.columns(
+        [5.2, 1.4],
+        gap="small",
+        vertical_alignment="center",
+    )
+    with heading_column:
+        st.markdown(
+            """
+            <div class="home-task-heading">
+                <div>
+                    <h2>Ближайшие задачи</h2>
+                    <p>Самые срочные задачи проекта.</p>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with action_column:
+        with st.container(
+            key="home_tasks_action",
+            horizontal=True,
+            horizontal_alignment="right",
+        ):
+            st.button(
+                "Все задачи",
+                key="open_tasks_from_home",
+                width="content",
+                on_click=navigate_to_section,
+                args=(TASKS_SECTION,),
+            )
+
     open_tasks = sorted(
         [
             task
@@ -5496,54 +5473,28 @@ def render_home(config: LLMConfig) -> None:
         ),
     )[:3]
     if open_tasks:
-        rows = "".join(
-            '<div class="home-task-row">'
-            "<div>"
-            f'<strong>{html.escape(str(task.get("title", "Задача")))}</strong>'
-            f'<span>{html.escape(str(task.get("owner", "Команда")))} · '
-            f'{html.escape(normalize_task_status(task.get("status")))}</span>'
-            "</div>"
-            f'<span>{html.escape(task_urgency(task)["label"])}</span>'
-            "</div>"
-            for task in open_tasks
-        )
+        rows = ""
+        for task in open_tasks:
+            urgency = task_urgency(task)
+            rows += (
+                f'<div class="home-task-row {urgency["level"]}">'
+                "<div>"
+                f'<strong>{html.escape(str(task.get("title", "Задача")))}</strong>'
+                '<span class="home-task-owner">'
+                f'{html.escape(str(task.get("owner", "Команда")))} · '
+                f'{html.escape(normalize_task_status(task.get("status")))}'
+                "</span>"
+                "</div>"
+                f'<span class="home-task-urgency {urgency["level"]}">'
+                f'{html.escape(str(urgency["label"]))}</span>'
+                "</div>"
+            )
         st.markdown(
             f'<div class="home-task-list">{rows}</div>',
             unsafe_allow_html=True,
         )
     else:
         st.success("Открытых задач нет.")
-    st.button(
-        "Открыть",
-        key="open_tasks_from_home",
-        width="stretch",
-        on_click=navigate_to_section,
-        args=(TASKS_SECTION,),
-    )
-
-    st.markdown("## Как начать за 3 шага")
-    st.markdown(
-        """
-        <div class="steps-grid">
-            <div class="guide-card">
-                <span class="guide-number">1</span>
-                <strong>Настройте ИИ</strong>
-                <p>Выберите облачную модель или локальный режим Ollama.</p>
-            </div>
-            <div class="guide-card">
-                <span class="guide-number">2</span>
-                <strong>Загрузите материал</strong>
-                <p>Добавьте документ или архитектурный чертёж проекта.</p>
-            </div>
-            <div class="guide-card">
-                <span class="guide-number">3</span>
-                <strong>Получите результат</strong>
-                <p>Проверьте отчёт и добавьте нужные действия в задачи.</p>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
 
 def main() -> None:

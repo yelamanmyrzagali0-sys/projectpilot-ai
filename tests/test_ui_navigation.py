@@ -21,12 +21,15 @@ class NavigationAppTests(unittest.TestCase):
                 self.assertEqual(at.session_state.active_section, section)
                 self.assertFalse([item.message for item in at.exception])
 
-    def test_quick_start_opens_documents(self) -> None:
+    def test_home_keeps_only_main_data_and_opens_tasks(self) -> None:
         at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
-        quick_buttons = [button for button in at.button if button.label == "Открыть"]
-        self.assertEqual(len(quick_buttons), 5)
-        quick_buttons[0].click().run()
-        self.assertEqual(at.session_state.active_section, app.DOCUMENT_SECTION)
+        page_markdown = "\n".join(item.value for item in at.markdown)
+        self.assertNotIn("Быстрый старт", page_markdown)
+        self.assertNotIn("Как начать за 3 шага", page_markdown)
+        task_buttons = [button for button in at.button if button.label == "Все задачи"]
+        self.assertEqual(len(task_buttons), 1)
+        task_buttons[0].click().run()
+        self.assertEqual(at.session_state.active_section, app.TASKS_SECTION)
         self.assertFalse([item.message for item in at.exception])
 
     def test_tasks_board_uses_renamed_status(self) -> None:
