@@ -408,12 +408,14 @@ def inject_styles() -> None:
             padding: 0.2rem;
             box-shadow: none;
         }
+        .st-key-document_check_action,
         .st-key-drawing_check_action {
             justify-content: flex-end;
         }
+        .st-key-document_check_action .stButton > button,
         .st-key-drawing_check_action .stButton > button {
             width: auto !important;
-            min-width: 10.5rem;
+            min-width: 12rem;
             min-height: 2.35rem;
             padding-inline: 1rem;
             white-space: nowrap;
@@ -2554,16 +2556,21 @@ def render_document_module(config: LLMConfig) -> None:
                 "Структурная проверка работает без ключа."
             )
 
-    run_analysis = st.button(
-        (
-            "Запустить ИИ-аудит"
-            if analysis_mode == "ИИ-аудит"
-            else "Запустить структурную проверку"
-        ),
-        type="primary",
-        width="stretch",
-        disabled=analysis_mode == "ИИ-аудит" and not llm_ready(config),
-    )
+    with st.container(
+        key="document_check_action",
+        horizontal=True,
+        horizontal_alignment="right",
+    ):
+        run_analysis = st.button(
+            (
+                "Запустить ИИ-аудит"
+                if analysis_mode == "ИИ-аудит"
+                else "Запустить структурную проверку"
+            ),
+            type="primary",
+            width="content",
+            disabled=analysis_mode == "ИИ-аудит" and not llm_ready(config),
+        )
 
     if run_analysis:
         if analysis_mode == "Структурная проверка":
