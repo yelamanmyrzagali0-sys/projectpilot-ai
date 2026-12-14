@@ -225,7 +225,7 @@ def inject_styles() -> None:
             font-weight: 600 !important;
         }
         [data-testid="stSidebar"] {
-            background: #0f1b33;
+            background: linear-gradient(180deg, #24395f 0%, #1b2e4e 58%, #172845 100%);
         }
         [data-testid="stSidebar"] * {
             color: #f4fbff;
