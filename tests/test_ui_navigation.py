@@ -1,4 +1,4 @@
-"""AppTest coverage for top-level navigation and the home quick start."""
+"""AppTest coverage for sidebar navigation and the compact home page."""
 from __future__ import annotations
 
 import unittest
@@ -13,11 +13,18 @@ APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 
 
 class NavigationAppTests(unittest.TestCase):
+    def open_sidebar_section(self, at: AppTest, section: str) -> None:
+        buttons = [
+            button for button in at.sidebar.button if button.label == section
+        ]
+        self.assertEqual(len(buttons), 1, section)
+        buttons[0].click().run()
+
     def test_each_section_opens_without_exception(self) -> None:
         for section in app.SECTION_OPTIONS:
             with self.subTest(section=section):
                 at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
-                at.segmented_control[0].set_value(section).run()
+                self.open_sidebar_section(at, section)
                 self.assertEqual(at.session_state.active_section, section)
                 self.assertFalse([item.message for item in at.exception])
 
@@ -34,7 +41,7 @@ class NavigationAppTests(unittest.TestCase):
 
     def test_tasks_board_uses_renamed_status(self) -> None:
         at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
-        at.segmented_control[0].set_value(app.TASKS_SECTION).run()
+        self.open_sidebar_section(at, app.TASKS_SECTION)
         page_markdown = "\n".join(item.value for item in at.markdown)
         self.assertIn("Задачи ·", page_markdown)
         self.assertNotIn("Бэклог ·", page_markdown)

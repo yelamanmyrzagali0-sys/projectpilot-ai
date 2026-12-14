@@ -918,61 +918,55 @@ def inject_styles() -> None:
                 max-width: 300px !important;
                 height: 100vh !important;
                 z-index: 1001 !important;
-                transform: translateX(-100%) !important;
-                opacity: 0;
-                pointer-events: none;
-                box-shadow: none !important;
-                transition:
-                    transform 220ms ease,
-                    box-shadow 220ms ease,
-                    opacity 160ms ease !important;
+                transform: translateX(0) !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+                box-shadow: 14px 0 36px rgba(16, 42, 67, 0.16) !important;
             }
             [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
                 width: 300px !important;
             }
-            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stSidebar"],
-            [data-testid="stSidebar"]:hover {
-                transform: translateX(0) !important;
-                opacity: 1 !important;
-                pointer-events: auto !important;
-                box-shadow: 18px 0 42px rgba(16, 42, 67, 0.24) !important;
-            }
-            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stToolbarActions"],
-            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stMainMenu"],
-            .stApp:has([data-testid="stSidebar"]:hover) [data-testid="stToolbarActions"],
-            .stApp:has([data-testid="stSidebar"]:hover) [data-testid="stMainMenu"] {
-                opacity: 1;
-                pointer-events: auto;
-            }
-            .sidebar-hover-zone {
-                position: fixed !important;
-                inset: 0 auto 0 0 !important;
-                width: 22px !important;
-                height: 100vh !important;
-                z-index: 1003 !important;
-                cursor: e-resize !important;
-            }
-            .sidebar-hover-zone::after {
-                content: "";
-                position: fixed;
-                top: calc(50% - 28px);
-                left: 0;
-                width: 7px;
-                height: 56px;
-                border-radius: 0 999px 999px 0;
-                background: linear-gradient(180deg, #1f4fd1, #2f80ed);
-                box-shadow: 0 6px 18px rgba(16, 42, 67, 0.24);
-                transition:
-                    width 160ms ease,
-                    filter 160ms ease;
-            }
-            .sidebar-hover-zone:hover::after {
-                width: 12px;
-                filter: brightness(1.08);
+            [data-testid="stMain"] {
+                width: calc(100% - 300px) !important;
+                margin-left: 300px !important;
             }
             [data-testid="stExpandSidebarButton"],
             [data-testid="stSidebarCollapseButton"] {
                 display: none !important;
+            }
+            .sidebar-hover-zone {
+                display: none !important;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav {
+                margin: 0.15rem 0 1rem;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button {
+                justify-content: flex-start;
+                min-height: 2.55rem;
+                padding: 0.45rem 0.8rem;
+                border-color: rgba(255, 255, 255, 0.16) !important;
+                background: rgba(255, 255, 255, 0.065) !important;
+                color: #f4fbff !important;
+                text-align: left;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button *,
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button p {
+                color: #f4fbff !important;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button:hover {
+                border-color: rgba(255, 255, 255, 0.38) !important;
+                background: rgba(255, 255, 255, 0.13) !important;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button[kind="primary"] {
+                border-color: #ffffff !important;
+                background: #ffffff !important;
+                color: #0f1b33 !important;
+                box-shadow: 0 8px 20px rgba(6, 16, 36, 0.22);
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button[kind="primary"] *,
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button[kind="primary"] p {
+                color: #0f1b33 !important;
+                font-weight: 700;
             }
         }
         @media (max-width: 640px) {
@@ -993,6 +987,9 @@ def inject_styles() -> None:
                 font-size: 0.82rem;
             }
             .st-key-desktop_section_nav {
+                display: none !important;
+            }
+            .st-key-sidebar_section_nav {
                 display: none !important;
             }
             .st-key-mobile_bottom_nav {
@@ -1379,6 +1376,24 @@ def llm_config_issue(config: LLMConfig) -> str:
     return api_key_issue(config.api_key)
 
 
+def render_sidebar_navigation() -> None:
+    active = st.session_state.get("active_section", HOME_SECTION)
+    if active not in SECTION_OPTIONS:
+        active = HOME_SECTION
+    with st.container(key="sidebar_section_nav"):
+        st.caption("РАЗДЕЛЫ ПРОЕКТА")
+        for section in SECTION_OPTIONS:
+            st.button(
+                section,
+                icon=f":material/{SECTION_ICON_NAMES[section]}:",
+                key=f"sidebar_section_{SECTION_ICON_NAMES[section]}",
+                type="primary" if section == active else "secondary",
+                width="stretch",
+                on_click=navigate_to_section,
+                args=(section,),
+            )
+
+
 def render_sidebar() -> LLMConfig:
     with st.sidebar:
         st.markdown(
@@ -1390,6 +1405,8 @@ def render_sidebar() -> LLMConfig:
             """,
             unsafe_allow_html=True,
         )
+
+        render_sidebar_navigation()
 
         status_placeholder = st.empty()
         config = render_ai_settings()
@@ -1425,31 +1442,9 @@ def navigate_to_section(section: str) -> None:
 
 
 def render_navigation() -> str:
-    def section_label(section: str) -> str:
-        return f":material/{SECTION_ICON_NAMES[section]}: {section}"
-
-    with st.container(key="desktop_section_nav"):
-        if hasattr(st, "segmented_control"):
-            selected = st.segmented_control(
-                "Разделы проекта",
-                options=SECTION_OPTIONS,
-                selection_mode="single",
-                format_func=section_label,
-                key="active_section",
-                label_visibility="collapsed",
-                width="stretch",
-                wrap=False,
-            )
-        else:
-            selected = st.radio(
-                "Разделы проекта",
-                options=SECTION_OPTIONS,
-                horizontal=True,
-                format_func=section_label,
-                key="active_section",
-                label_visibility="collapsed",
-            )
-    selected = selected or st.session_state.get("active_section") or HOME_SECTION
+    selected = st.session_state.get("active_section") or HOME_SECTION
+    if selected not in SECTION_OPTIONS:
+        selected = HOME_SECTION
 
     with st.container(key="mobile_bottom_nav"):
         nav_columns = st.columns(len(SECTION_OPTIONS), gap="small")
