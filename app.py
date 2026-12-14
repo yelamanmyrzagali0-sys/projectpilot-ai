@@ -913,22 +913,40 @@ def inject_styles() -> None:
             [data-testid="stSidebar"] {
                 position: fixed !important;
                 inset: 0 auto 0 0 !important;
-                width: 300px !important;
-                min-width: 300px !important;
-                max-width: 300px !important;
+                width: 76px !important;
+                min-width: 76px !important;
+                max-width: 76px !important;
                 height: 100vh !important;
                 z-index: 1001 !important;
                 transform: translateX(0) !important;
                 opacity: 1 !important;
                 pointer-events: auto !important;
-                box-shadow: 14px 0 36px rgba(16, 42, 67, 0.16) !important;
+                overflow: hidden !important;
+                box-shadow: 10px 0 28px rgba(16, 42, 67, 0.18) !important;
+                transition:
+                    width 220ms ease,
+                    min-width 220ms ease,
+                    max-width 220ms ease,
+                    box-shadow 220ms ease !important;
+            }
+            [data-testid="stSidebar"]:hover,
+            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stSidebar"] {
+                width: 300px !important;
+                min-width: 300px !important;
+                max-width: 300px !important;
+                box-shadow: 18px 0 42px rgba(16, 42, 67, 0.25) !important;
             }
             [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
                 width: 300px !important;
+                min-width: 300px !important;
+                overflow-x: hidden !important;
+            }
+            [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+                padding-top: 0.8rem !important;
             }
             [data-testid="stMain"] {
-                width: calc(100% - 300px) !important;
-                margin-left: 300px !important;
+                width: calc(100% - 76px) !important;
+                margin-left: 76px !important;
             }
             [data-testid="stExpandSidebarButton"],
             [data-testid="stSidebarCollapseButton"] {
@@ -938,20 +956,40 @@ def inject_styles() -> None:
                 display: none !important;
             }
             [data-testid="stSidebar"] .st-key-sidebar_section_nav {
-                margin: 0.15rem 0 1rem;
+                margin: 0;
+                padding: 0.55rem !important;
             }
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button {
-                justify-content: flex-start;
-                min-height: 2.55rem;
-                padding: 0.45rem 0.8rem;
+                justify-content: center;
+                width: 52px !important;
+                min-width: 52px !important;
+                height: 44px;
+                min-height: 44px;
+                padding: 0 !important;
                 border-color: rgba(255, 255, 255, 0.16) !important;
                 background: rgba(255, 255, 255, 0.065) !important;
                 color: #f4fbff !important;
-                text-align: left;
+                text-align: center;
             }
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button *,
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button p {
                 color: #f4fbff !important;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button [data-testid="stMarkdownContainer"],
+            [data-testid="stSidebar"] .st-key-sidebar_section_nav [data-testid="stCaptionContainer"],
+            [data-testid="stSidebar"] .brand-card {
+                display: none !important;
+            }
+            [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav [data-testid="stCaptionContainer"],
+            [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button [data-testid="stMarkdownContainer"] {
+                display: block !important;
+            }
+            [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button {
+                justify-content: flex-start;
+                width: 100% !important;
+                min-width: 0 !important;
+                padding: 0.45rem 0.8rem !important;
+                text-align: left;
             }
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button:hover {
                 border-color: rgba(255, 255, 255, 0.38) !important;
@@ -967,6 +1005,28 @@ def inject_styles() -> None:
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button[kind="primary"] p {
                 color: #0f1b33 !important;
                 font-weight: 700;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_bottom_tools {
+                position: absolute !important;
+                inset: auto 0 0.7rem 0 !important;
+                z-index: 20;
+                padding: 0 0.55rem !important;
+            }
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools .ai-status,
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stExpander"],
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools .stCaption,
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stCaptionContainer"] {
+                display: none !important;
+            }
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] {
+                justify-content: center !important;
+                width: 52px !important;
+                min-width: 52px !important;
+                height: 48px !important;
+                padding: 0 !important;
+            }
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] {
+                display: none !important;
             }
         }
         @media (max-width: 640px) {
@@ -1408,26 +1468,26 @@ def render_sidebar() -> LLMConfig:
 
         render_sidebar_navigation()
 
-        status_placeholder = st.empty()
-        config = render_ai_settings()
-        status_placeholder.markdown(
-            ai_status_markup(config),
-            unsafe_allow_html=True,
-        )
+        with st.container(key="sidebar_bottom_tools"):
+            status_placeholder = st.empty()
+            with st.expander("Как запустить"):
+                st.code(
+                    "pip install -r requirements.txt\n"
+                    "ollama pull qwen2.5vl:3b\n"
+                    "ollama serve\n"
+                    "streamlit run app.py",
+                    language="bash",
+                )
 
-        with st.expander("Как запустить"):
-            st.code(
-                "pip install -r requirements.txt\n"
-                "ollama pull qwen2.5vl:3b\n"
-                "ollama serve\n"
-                "streamlit run app.py",
-                language="bash",
+            st.caption(
+                "MVP работает в памяти текущей сессии. "
+                "Для постоянного хранения подключите БД."
             )
-
-        st.caption(
-            "MVP работает в памяти текущей сессии. "
-            "Для постоянного хранения подключите БД."
-        )
+            config = render_ai_settings()
+            status_placeholder.markdown(
+                ai_status_markup(config),
+                unsafe_allow_html=True,
+            )
 
     st.markdown(
         '<div class="sidebar-hover-zone" aria-hidden="true"></div>',
