@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import html
 import io
@@ -8,7 +9,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -112,6 +113,12 @@ TASKS_SECTION = "Задачи"
 AI_ASSISTANT_SECTION = "ИИ-помощник"
 MENTOR_SECTION = "Ментор"
 KNOWLEDGE_SECTION = "База знаний"
+KNOWLEDGE_CATEGORY = "База знаний"
+MATERIAL_CATEGORIES = (
+    DOCUMENT_SECTION,
+    DRAWING_SECTION,
+    KNOWLEDGE_CATEGORY,
+)
 SECTION_OPTIONS = (
     HOME_SECTION,
     DOCUMENT_SECTION,
@@ -407,6 +414,14 @@ def inject_styles() -> None:
             margin-bottom: 0;
             padding: 0.2rem;
             box-shadow: none;
+        }
+        .st-key-quick_ai_access {
+            justify-content: flex-end;
+            margin: -0.35rem 0 0.65rem;
+        }
+        .st-key-quick_ai_access .stButton > button {
+            width: auto !important;
+            min-height: 2.15rem;
         }
         .st-key-document_check_action,
         .st-key-drawing_check_action {
@@ -1452,6 +1467,64 @@ def render_navigation() -> str:
     return selected
 
 
+def open_assistant_mode(mode: str) -> None:
+    st.session_state.ai_assistant_mode = mode
+    st.session_state.active_section = AI_ASSISTANT_SECTION
+    st.rerun()
+
+
+def render_quick_ai_access(config: LLMConfig, active_section: str) -> None:
+    if active_section == AI_ASSISTANT_SECTION:
+        return
+    with st.container(
+        key="quick_ai_access",
+        horizontal=True,
+        horizontal_alignment="right",
+    ):
+        with st.popover(
+            "Быстрый ИИ",
+            icon=":material/auto_awesome:",
+            width="content",
+        ):
+            st.caption(
+                "ИИ подключён"
+                if llm_ready(config)
+                else "ИИ не настроен. Доступны справка и команды по задачам."
+            )
+            if st.button(
+                "Спросить по базе знаний",
+                width="stretch",
+                key="quick_ai_knowledge",
+                on_click=open_assistant_mode,
+                args=("База знаний",),
+            ):
+                pass
+            if st.button(
+                "Открыть Smart Commands",
+                width="stretch",
+                key="quick_ai_commands",
+                on_click=open_assistant_mode,
+                args=("Smart Commands",),
+            ):
+                pass
+            if st.button(
+                "Оценить проект",
+                width="stretch",
+                key="quick_ai_mentor",
+                on_click=open_assistant_mode,
+                args=("Оценка проекта",),
+            ):
+                pass
+            if st.button(
+                "Завершить задачу",
+                width="stretch",
+                key="quick_ai_close_task",
+                on_click=open_assistant_mode,
+                args=("Завершение задачи",),
+            ):
+                pass
+
+
 def render_section_header(title: str, description: str) -> None:
     st.markdown(
         f"""
@@ -2422,6 +2495,697 @@ def starter_knowledge() -> list[dict[str, Any]]:
     ]
 
 
+def file_extension(name: str) -> str:
+    return name.rsplit(".", 1)[-1].casefold() if "." in name else ""
+
+
+def infer_material_category(name: str) -> str:
+    """Suggest the working section for a newly uploaded project material."""
+    lower_name = name.casefold()
+    extension = file_extension(name)
+    if extension in {"png", "jpg", "jpeg"}:
+        return DRAWING_SECTION
+    if any(
+        token in lower_name
+        for token in ("чертеж", "чертёж", "план", "план-", "plan", "drawing", "схема")
+    ):
+        return DRAWING_SECTION
+    if any(
+        token in lower_name
+        for token in (
+            "регламент",
+            "инструкц",
+            "положен",
+            "методич",
+            "расписан",
+            "правил",
+            "regulation",
+            "guide",
+        )
+    ):
+        return KNOWLEDGE_CATEGORY
+    return DOCUMENT_SECTION
+
+
+def material_route_reason(name: str, category: str) -> str:
+    extension = file_extension(name)
+    if category == DRAWING_SECTION and extension in {"png", "jpg", "jpeg"}:
+        return "Загружено растровое изображение плана."
+    if category == DRAWING_SECTION:
+        return "Название файла указывает на чертёж или планировку."
+    if category == KNOWLEDGE_CATEGORY:
+        return "Название файла похоже на регламент или учебную инструкцию."
+    return "Файл похож на проектный документ или техническое задание."
+
+
+def register_project_material(
+    name: str,
+    category: str | None = None,
+    source: str = "Загрузка",
+    status: str = "Доступен",
+) -> dict[str, Any]:
+    category = category if category in MATERIAL_CATEGORIES else infer_material_category(name)
+    digest = hashlib.sha1(name.casefold().encode("utf-8")).hexdigest()[:10]
+    material = {
+        "id": f"M-{digest}",
+        "name": name,
+        "extension": file_extension(name).upper() or "—",
+        "category": category,
+        "uploaded_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
+        "status": status,
+        "source": source,
+        "suggested_category": infer_material_category(name),
+    }
+    existing = next(
+        (
+            item
+            for item in st.session_state.project_materials
+            if item.get("name", "").casefold() == name.casefold()
+            and item.get("category") == category
+        ),
+        None,
+    )
+    if existing:
+        existing.update(
+            {
+                "uploaded_at": material["uploaded_at"],
+                "status": status,
+                "source": source,
+            }
+        )
+    else:
+        st.session_state.project_materials.append(material)
+    return material
+
+
+def next_weekday(day_index: int, today: date) -> date:
+    offset = (day_index - today.weekday()) % 7
+    return today + timedelta(days=offset or 7)
+
+
+def parse_due_date_phrase(text: str, today: date | None = None) -> date | None:
+    today = today or date.today()
+    normalized = text.casefold().replace("ё", "е")
+    if "послезавтра" in normalized:
+        return today + timedelta(days=2)
+    if re.search(r"\bзавтра\b", normalized):
+        return today + timedelta(days=1)
+    if re.search(r"\bсегодня\b", normalized):
+        return today
+    relative = re.search(r"через\s+(\d{1,2})\s+(?:день|дня|дней)", normalized)
+    if relative:
+        return today + timedelta(days=max(0, int(relative.group(1))))
+    weekday_map = {
+        "понедельник": 0,
+        "вторник": 1,
+        "сред": 2,
+        "четверг": 3,
+        "пятниц": 4,
+        "суббот": 5,
+        "воскрес": 6,
+    }
+    for token, day_index in weekday_map.items():
+        if token in normalized:
+            return next_weekday(day_index, today)
+    iso_match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", normalized)
+    if iso_match:
+        try:
+            return date(
+                int(iso_match.group(1)),
+                int(iso_match.group(2)),
+                int(iso_match.group(3)),
+            )
+        except ValueError:
+            return None
+    dotted_match = re.search(r"\b(\d{1,2})[./](\d{1,2})[./](20\d{2})\b", normalized)
+    if dotted_match:
+        try:
+            return date(
+                int(dotted_match.group(3)),
+                int(dotted_match.group(2)),
+                int(dotted_match.group(1)),
+            )
+        except ValueError:
+            return None
+    return None
+
+
+def find_task_for_command(
+    command_text: str,
+    tasks: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    id_match = re.search(r"\bT-\d{3,}\b", command_text, flags=re.IGNORECASE)
+    if id_match:
+        task_id = id_match.group(0).upper()
+        return next((task for task in tasks if task.get("id") == task_id), None)
+    normalized = command_text.casefold()
+    exact = next(
+        (
+            task
+            for task in tasks
+            if task.get("title", "").casefold() in normalized
+            and len(task.get("title", "")) >= 8
+        ),
+        None,
+    )
+    if exact:
+        return exact
+    command_tokens = tokenize(command_text)
+    candidates = []
+    for task in tasks:
+        title_tokens = tokenize(str(task.get("title", "")))
+        overlap = command_tokens & title_tokens
+        if overlap:
+            candidates.append((len(overlap), len(title_tokens), task))
+    candidates.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+    return candidates[0][2] if candidates and candidates[0][0] >= 2 else None
+
+
+def task_priority_from_command(command_text: str) -> str:
+    normalized = command_text.casefold()
+    for priority, markers in {
+        "Критический": ("критич",),
+        "Высокий": ("высок", "важн"),
+        "Низкий": ("низк", "неважн"),
+        "Средний": ("средн",),
+    }.items():
+        if any(marker in normalized for marker in markers):
+            return priority
+    return "Средний"
+
+
+def task_status_from_command(command_text: str) -> str | None:
+    normalized = command_text.casefold().replace("ё", "е")
+    if re.search(r"\bготово\b", normalized):
+        return "Готово"
+    if "проверк" in normalized:
+        return "Проверка"
+    if "в работ" in normalized or "работу" in normalized:
+        return "В работе"
+    if "в задач" in normalized or "бэклог" in normalized:
+        return "Задачи"
+    return None
+
+
+def task_title_from_command(command_text: str) -> str:
+    text = re.sub(
+        r"^\s*(?:пожалуйста,\s*)?(?:создай|добавь|заведи|новая)\s+задачу\s*[:\-]?\s*",
+        "",
+        command_text.strip(),
+        flags=re.IGNORECASE,
+    )
+    text = re.split(
+        r"\s+(?:срок|дедлайн|приоритет|ответственный)\b",
+        text,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0]
+    text = text.strip(" .,:;—-")
+    return text[:180]
+
+
+def subtasks_from_command(command_text: str) -> list[str]:
+    tail = command_text
+    if ":" in tail:
+        tail = tail.split(":", 1)[1]
+    else:
+        tail = re.sub(r"^.*?разбей\s+задачу[^,]*,?", "", tail, flags=re.IGNORECASE)
+    parts = re.split(r"\s*;\s*|\s*,\s*|\s+и\s+", tail)
+    cleaned = []
+    for part in parts:
+        value = re.sub(r"^на\s+подзадачи\s*", "", part.strip(), flags=re.IGNORECASE)
+        value = value.strip(" .")
+        if value and "T-" not in value.upper():
+            cleaned.append(value[:100])
+    if len(cleaned) < 2:
+        cleaned = [
+            "Подготовить материалы",
+            "Выполнить основную работу",
+            "Проверить результат",
+        ]
+    return cleaned[:6]
+
+
+def parse_smart_command(
+    command_text: str,
+    tasks: list[dict[str, Any]],
+    today: date | None = None,
+) -> dict[str, Any]:
+    command = command_text.strip()
+    normalized = command.casefold().replace("ё", "е")
+    today = today or date.today()
+    if not command:
+        return {"action": "unknown", "message": "Введите команду."}
+    if "план" in normalized and "недел" in normalized:
+        return {"action": "plan_week", "needs_confirmation": False}
+    if (
+        "что" in normalized
+        and ("сегодня" in normalized or "сделать" in normalized)
+    ) or normalized.startswith("план на сегодня"):
+        return {"action": "plan_today", "needs_confirmation": False}
+    if "прогресс" in normalized or "готовност" in normalized:
+        return {"action": "progress", "needs_confirmation": False}
+    if "что осталось" in normalized or "осталось сделать" in normalized:
+        return {"action": "remaining", "needs_confirmation": False}
+    if "найди ошиб" in normalized or "покажи ошиб" in normalized:
+        return {"action": "find_errors", "needs_confirmation": False}
+    if "изучи" in normalized and "документ" in normalized:
+        return {"action": "study_document", "needs_confirmation": False}
+    if "напомн" in normalized or "просроч" in normalized:
+        return {"action": "reminders", "needs_confirmation": False}
+    if normalized.startswith("объясни "):
+        topic = re.sub(r"^объясни\s+", "", command, flags=re.IGNORECASE).strip()
+        return {
+            "action": "explain_topic",
+            "needs_confirmation": False,
+            "topic": topic,
+        }
+
+    if re.search(r"\b(создай|добавь|заведи|новая)\s+задачу\b", normalized):
+        title = task_title_from_command(command)
+        if not title:
+            return {"action": "unknown", "message": "Не удалось определить название задачи."}
+        due = parse_due_date_phrase(command, today)
+        return {
+            "action": "create_task",
+            "needs_confirmation": False,
+            "title": title,
+            "priority": task_priority_from_command(command),
+            "due_date": due.isoformat() if due else None,
+            "owner": "Команда",
+        }
+
+    task = find_task_for_command(command, tasks)
+    if task is None:
+        return {
+            "action": "unknown",
+            "message": (
+                "Не нашёл задачу. Укажите ID, например T-001, или название задачи."
+            ),
+        }
+
+    if "удали" in normalized:
+        return {
+            "action": "delete_task",
+            "needs_confirmation": True,
+            "task_id": task["id"],
+        }
+
+    if "разб" in normalized and ("задач" in normalized or "подзадач" in normalized):
+        return {
+            "action": "split_task",
+            "needs_confirmation": True,
+            "task_id": task["id"],
+            "subtasks": subtasks_from_command(command),
+        }
+
+    if "переимен" in normalized:
+        rename_match = re.search(r"\bв\s+(.{3,180})$", command, flags=re.IGNORECASE)
+        if rename_match:
+            return {
+                "action": "rename_task",
+                "needs_confirmation": True,
+                "task_id": task["id"],
+                "title": rename_match.group(1).strip(" ."),
+            }
+
+    if "ответствен" in normalized:
+        owner_match = re.search(
+            r"(?:назначь\s+)?ответственн\w*\s*[:\-]?\s*(.+)$",
+            command,
+            flags=re.IGNORECASE,
+        )
+        if owner_match:
+            owner = owner_match.group(1)
+            owner = re.sub(r"\bT-\d{3,}\b", "", owner, flags=re.IGNORECASE)
+            owner = owner.strip(" :,-")
+            if owner:
+                return {
+                    "action": "change_owner",
+                    "needs_confirmation": True,
+                    "task_id": task["id"],
+                    "owner": owner[:80],
+                }
+
+    target_status = task_status_from_command(command)
+    if target_status and (
+        "статус" in normalized
+        or "переведи" in normalized
+        or "перенеси в" in normalized
+        or "отметь" in normalized
+    ):
+        return {
+            "action": "change_status",
+            "needs_confirmation": True,
+            "task_id": task["id"],
+            "status": target_status,
+        }
+
+    due = parse_due_date_phrase(command, today)
+    if due and (
+        "перен" in normalized
+        or "срок" in normalized
+        or "дедлайн" in normalized
+    ):
+        return {
+            "action": "reschedule_task",
+            "needs_confirmation": True,
+            "task_id": task["id"],
+            "due_date": due.isoformat(),
+        }
+
+    if "приоритет" in normalized:
+        return {
+            "action": "change_priority",
+            "needs_confirmation": True,
+            "task_id": task["id"],
+            "priority": task_priority_from_command(command),
+        }
+
+    return {
+        "action": "unknown",
+        "message": (
+            "Не понял команду. Попробуйте: «Что мне нужно сделать сегодня?», "
+            "«Создай задачу: проверить ТЗ, срок завтра, приоритет высокий» "
+            "или «Разбей T-002 на подзадачи: собрать данные; проверить результат»."
+        ),
+    }
+
+
+def smart_command_preview(parsed: dict[str, Any], tasks: list[dict[str, Any]]) -> str:
+    action = parsed.get("action")
+    task = next(
+        (item for item in tasks if item.get("id") == parsed.get("task_id")),
+        None,
+    )
+    if action == "reschedule_task" and task:
+        return (
+            f"Перенести «{task.get('title')}» на "
+            f"{date.fromisoformat(parsed['due_date']).strftime('%d.%m.%Y')}?"
+        )
+    if action == "change_priority" and task:
+        return (
+            f"Изменить приоритет «{task.get('title')}» "
+            f"на «{parsed.get('priority')}»?"
+        )
+    if action == "split_task" and task:
+        children = "\n".join(f"- {item}" for item in parsed.get("subtasks", []))
+        return f"Создать подзадачи для «{task.get('title')}»?\n\n{children}"
+    if action == "delete_task" and task:
+        return f"Удалить задачу «{task.get('title')}»? Это действие можно отменить."
+    if action == "rename_task" and task:
+        return f"Переименовать «{task.get('title')}» в «{parsed.get('title')}»?"
+    if action == "change_owner" and task:
+        return f"Назначить ответственным за «{task.get('title')}»: {parsed.get('owner')}?"
+    if action == "change_status" and task:
+        return f"Изменить статус «{task.get('title')}» на «{parsed.get('status')}»?"
+    return "Подтвердить выполнение команды?"
+
+
+def execute_smart_command(
+    parsed: dict[str, Any],
+    config: LLMConfig | None = None,
+) -> tuple[str, bool]:
+    action = parsed.get("action")
+    tasks = st.session_state.tasks
+    if action == "plan_today":
+        items = sorted(
+            [task for task in tasks if task.get("status") != "Готово"],
+            key=lambda task: (task_urgency(task)["rank"], task.get("due_date", "")),
+        )[:7]
+        if not items:
+            return "На сегодня открытых задач нет.", False
+        plan = "\n".join(
+            f"{index}. **{task['id']} · {task['title']}** — "
+            f"{task_urgency(task)['label']}, {task.get('owner', 'Команда')}"
+            for index, task in enumerate(items, start=1)
+        )
+        return f"### План на сегодня\n\n{plan}", False
+    if action == "plan_week":
+        limit = date.today() + timedelta(days=7)
+        items = [
+            task
+            for task in tasks
+            if task.get("status") != "Готово"
+            and task.get("due_date")
+            and str(task.get("due_date")) <= limit.isoformat()
+        ]
+        items.sort(key=lambda task: (task.get("due_date", ""), task_urgency(task)["rank"]))
+        if not items:
+            return "На ближайшую неделю задач со сроком нет.", False
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for task in items:
+            groups.setdefault(str(task.get("due_date")), []).append(task)
+        lines = ["### План на неделю", ""]
+        for due_date, group in groups.items():
+            lines.append(f"**{date.fromisoformat(due_date).strftime('%d.%m.%Y')}**")
+            lines.extend(
+                f"- {task['id']} · {task['title']} · {task.get('priority', 'Средний')}"
+                for task in group
+            )
+            lines.append("")
+        return "\n".join(lines).strip(), False
+    if action == "progress":
+        readiness, done, overdue = readiness_metrics(tasks)
+        open_count = sum(1 for task in tasks if task.get("status") != "Готово")
+        return (
+            f"**Готовность MVP:** {readiness:.0f}%\n\n"
+            f"- Открытых задач: {open_count}\n"
+            f"- Завершено: {done}\n"
+            f"- Просрочено: {overdue}",
+            False,
+        )
+    if action == "find_errors":
+        issues = []
+        if st.session_state.doc_analysis:
+            for risk in st.session_state.doc_analysis.get("risks", [])[:8]:
+                issues.append(
+                    f"- **Документы:** {risk.get('title', 'Риск')} · "
+                    f"{risk.get('level', 'medium')}"
+                )
+        if st.session_state.drawing_analysis:
+            for finding in st.session_state.drawing_analysis.get("findings", []):
+                if finding.get("severity") in {"error", "warning"}:
+                    issues.append(
+                        f"- **Чертежи:** {finding.get('title', 'Замечание')} · "
+                        f"{finding.get('severity')}"
+                    )
+        if st.session_state.mentor_result:
+            for weakness in st.session_state.mentor_result.get("weaknesses", [])[:5]:
+                issues.append(f"- **Проект:** {weakness}")
+        if not issues:
+            return (
+                "Пока нет результатов проверки. Сначала запустите аудит документов, "
+                "проверку чертежа или оценку проекта.",
+                False,
+            )
+        return "### Найденные проблемы\n\n" + "\n".join(issues[:20]), False
+    if action == "study_document":
+        analysis = st.session_state.doc_analysis
+        if not analysis and st.session_state.document_text:
+            analysis = heuristic_document_audit(
+                st.session_state.document_text,
+                st.session_state.documents,
+            )
+        if not analysis:
+            return (
+                "В текущей сессии нет загруженного документа. Откройте «Документы», "
+                "загрузите файл и запустите проверку.",
+                False,
+            )
+        risks = analysis.get("risks", [])
+        missing = [
+            item.get("section", "Раздел")
+            for item in analysis.get("completeness", [])
+            if str(item.get("status", "")).lower() == "missing"
+        ]
+        return (
+            f"### Краткий разбор документа\n\n"
+            f"- Комплектность: **{analysis.get('completeness_score', 0)}/100**\n"
+            f"- Рисков: **{len(risks)}**\n"
+            f"- Отсутствующих разделов: **{len(missing)}**\n\n"
+            f"{analysis.get('executive_summary', 'Краткий вывод не сформирован.')}",
+            False,
+        )
+    if action == "explain_topic":
+        topic = str(parsed.get("topic", "")).strip()
+        sources = retrieve_knowledge(topic)
+        if not sources:
+            return (
+                "В базе знаний нет подходящего источника. Добавьте материал по теме "
+                "и повторите команду.",
+                False,
+            )
+        if config and llm_ready(config):
+            try:
+                answer = call_llm(
+                    student_prompt(
+                        f"Объясни простым языком: {topic}",
+                        sources,
+                    ),
+                    config,
+                    system_prompt=(
+                        "Ты объясняешь материал простым языком только по источнику."
+                    ),
+                )
+                return answer, False
+            except LLMError as exc:
+                return (
+                    f"Модель недоступна: {exc}\n\n"
+                    + "\n\n".join(
+                        f"**{document['title']}**\n{document['content'][:900]}"
+                        for document in sources[:2]
+                    ),
+                    False,
+                )
+        return (
+            "\n\n".join(
+                f"**{document['title']}**\n{document['content'][:900]}"
+                for document in sources[:2]
+            ),
+            False,
+        )
+    if action == "remaining":
+        items = sorted(
+            [task for task in tasks if task.get("status") != "Готово"],
+            key=lambda task: (task_urgency(task)["rank"], task.get("due_date", "")),
+        )
+        if not items:
+            return "Все задачи завершены.", False
+        lines = "\n".join(
+            f"- {task['id']} · {task['title']} · {task.get('status', 'Задачи')}"
+            for task in items[:12]
+        )
+        return f"Осталось выполнить: {len(items)}.\n\n{lines}", False
+    if action == "reminders":
+        items = [
+            task
+            for task in tasks
+            if task.get("status") != "Готово"
+            and task_urgency(task)["level"] in {"overdue", "today", "urgent"}
+        ]
+        items.sort(key=lambda task: (task_urgency(task)["rank"], task.get("due_date", "")))
+        if not items:
+            return "Срочных и просроченных задач сейчас нет.", False
+        lines = "\n".join(
+            f"- **{task['id']} · {task['title']}** — {task_urgency(task)['label']}"
+            for task in items
+        )
+        return f"### Напоминания\n\n{lines}", False
+    if action == "create_task":
+        due_date = (
+            date.fromisoformat(parsed["due_date"])
+            if parsed.get("due_date")
+            else date.today() + timedelta(days=7)
+        )
+        due_days = max(0, (due_date - date.today()).days)
+        if not add_task(
+            title=parsed.get("title", ""),
+            owner=parsed.get("owner", "Команда"),
+            module="Smart Commands",
+            priority=parsed.get("priority", "Средний"),
+            due_days=due_days,
+            source="Smart Commands",
+        ):
+            return "Такая задача уже существует или название пустое.", False
+        created = st.session_state.tasks[-1]
+        st.session_state.smart_command_undo = {
+            "tasks": copy.deepcopy(tasks[:-1]),
+            "task_counter": st.session_state.task_counter - 1,
+            "label": f"создание задачи {created['id']}",
+        }
+        return (
+            f"Создана задача **{created['id']} · {created['title']}**.\n\n"
+            f"Приоритет: {created['priority']}. Срок: {created['due_date']}.",
+            True,
+        )
+
+    task = next(
+        (item for item in tasks if item.get("id") == parsed.get("task_id")),
+        None,
+    )
+    if task is None:
+        return "Задача не найдена.", False
+    snapshot = {
+        "tasks": copy.deepcopy(tasks),
+        "task_counter": st.session_state.task_counter,
+        "label": f"команда {action}",
+    }
+    if action == "reschedule_task":
+        task["due_date"] = parsed["due_date"]
+        st.session_state.smart_command_undo = snapshot
+        return (
+            f"Задача **{task['id']} · {task['title']}** перенесена на "
+            f"{date.fromisoformat(task['due_date']).strftime('%d.%m.%Y')}.",
+            True,
+        )
+    if action == "rename_task":
+        new_title = str(parsed.get("title", "")).strip()
+        if not new_title:
+            return "Не удалось определить новое название.", False
+        if any(
+            item.get("id") != task["id"]
+            and item.get("title", "").casefold() == new_title.casefold()
+            for item in tasks
+        ):
+            return "Задача с таким названием уже существует.", False
+        task["title"] = new_title
+        st.session_state.smart_command_undo = snapshot
+        return f"Задача **{task['id']}** переименована в «{new_title}».", True
+    if action == "change_owner":
+        task["owner"] = str(parsed.get("owner", "Команда")).strip() or "Команда"
+        st.session_state.smart_command_undo = snapshot
+        return (
+            f"Ответственный за **{task['id']} · {task['title']}**: {task['owner']}.",
+            True,
+        )
+    if action == "change_status":
+        target_status = normalize_task_status(parsed.get("status"))
+        task["status"] = target_status
+        st.session_state.smart_command_undo = snapshot
+        return (
+            f"Статус **{task['id']} · {task['title']}** изменён на «{target_status}».",
+            True,
+        )
+    if action == "delete_task":
+        st.session_state.tasks = [
+            item for item in tasks if item.get("id") != task["id"]
+        ]
+        st.session_state.smart_command_undo = snapshot
+        return f"Задача **{task['id']} · {task['title']}** удалена.", True
+    if action == "change_priority":
+        task["priority"] = parsed["priority"]
+        st.session_state.smart_command_undo = snapshot
+        return (
+            f"Приоритет задачи **{task['id']} · {task['title']}** "
+            f"изменён на «{task['priority']}».",
+            True,
+        )
+    if action == "split_task":
+        added = 0
+        original_due = task.get("due_date", "")
+        try:
+            due_days = max(0, (date.fromisoformat(original_due) - date.today()).days)
+        except (TypeError, ValueError):
+            due_days = 5
+        for index, title in enumerate(parsed.get("subtasks", []), start=1):
+            if add_task(
+                title=f"{task['title']}: {index}. {title}",
+                owner=task.get("owner", "Команда"),
+                module=task.get("module", "Общая работа"),
+                priority=task.get("priority", "Средний"),
+                status=task.get("status", "Задачи"),
+                due_days=due_days,
+                source="Smart Commands",
+            ):
+                added += 1
+        if added:
+            st.session_state.smart_command_undo = snapshot
+            return f"Для задачи **{task['id']}** создано подзадач: {added}.", True
+        return "Подзадачи уже существуют.", False
+    return str(parsed.get("message", "Команда не выполнена.")), False
+
+
 def initialize_state() -> None:
     defaults: dict[str, Any] = {
         "active_section": HOME_SECTION,
@@ -2459,6 +3223,12 @@ def initialize_state() -> None:
         "drawing_source_hash": "",
         "drawing_source_name": "",
         "drawing_checker": "",
+        "project_materials": [],
+        "project_material_upload_seen": [],
+        "smart_command_history": [],
+        "smart_command_pending": None,
+        "smart_command_undo": None,
+        "smart_command_last_result": "",
         "chat_messages": [
             {
                 "role": "assistant",
@@ -2509,6 +3279,13 @@ def render_document_module(config: LLMConfig) -> None:
             st.session_state.document_text = "\n\n".join(
                 f"=== {doc['name']} ===\n{doc['text']}" for doc in documents
             )
+            for document in documents:
+                register_project_material(
+                    document["name"],
+                    DOCUMENT_SECTION,
+                    source="Раздел «Документы»",
+                    status="Текст извлечён",
+                )
             st.success(f"Извлечён текст из {len(documents)} файл(ов).")
             stat_columns = st.columns(3)
             total_pages = sum(doc["pages"] for doc in documents)
@@ -3301,6 +4078,59 @@ def retrieve_knowledge(query: str, limit: int = 4) -> list[dict[str, Any]]:
     return [document for _, document in scored[:limit]]
 
 
+def knowledge_source_page(content: str, query: str) -> int | None:
+    """Return the first marked PDF page containing a query token when available."""
+    query_tokens = tokenize(query)
+    if not query_tokens:
+        return None
+    current_page = None
+    for line in content.splitlines():
+        page_match = re.search(r"\[Страница\s+(\d+)\]", line, flags=re.IGNORECASE)
+        if page_match:
+            current_page = int(page_match.group(1))
+        if query_tokens & tokenize(line):
+            return current_page
+    return None
+
+
+def knowledge_source_labels(sources: list[dict[str, Any]], query: str) -> list[str]:
+    labels = []
+    for document in sources:
+        label = str(document.get("title", "Источник"))
+        page = knowledge_source_page(str(document.get("content", "")), query)
+        if page:
+            label = f"{label} · страница {page}"
+        labels.append(label)
+    return labels
+
+
+def save_answer_as_note(content: str) -> bool:
+    content = content.strip()
+    if not content:
+        return False
+    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    if any(document.get("hash") == digest for document in st.session_state.knowledge_docs):
+        return False
+    st.session_state.knowledge_docs.append(
+        {
+            "id": f"saved-{digest[:10]}",
+            "hash": digest,
+            "title": f"Сохранённый ответ · {datetime.now().strftime('%d.%m.%Y %H:%M')}",
+            "tags": "сохранённый ответ проект решение",
+            "content": content,
+            "extension": "md",
+            "builtin": False,
+        }
+    )
+    register_project_material(
+        f"Сохранённый ответ · {datetime.now().strftime('%d.%m.%Y %H:%M')}",
+        KNOWLEDGE_CATEGORY,
+        source="ИИ-помощник",
+        status="Сохранён в проекте",
+    )
+    return True
+
+
 def student_prompt(question: str, sources: list[dict[str, Any]]) -> str:
     if sources:
         context = "\n\n".join(
@@ -3379,8 +4209,15 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                             "title": document["name"],
                             "tags": "загруженный источник регламент расписание",
                             "content": document["text"],
+                            "extension": file_extension(document["name"]),
                             "builtin": False,
                         }
+                    )
+                    register_project_material(
+                        document["name"],
+                        KNOWLEDGE_CATEGORY,
+                        source="Раздел «База знаний»",
+                        status="Добавлен в базу",
                     )
                     added += 1
                 st.toast(f"Добавлено источников: {added}" if added else "Дубликатов не добавлено.")
@@ -3398,14 +4235,22 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                     st.error("Укажите название и текст заметки.")
                 else:
                     digest = hashlib.sha256(note_text.encode("utf-8")).hexdigest()[:10]
+                    note_title_value = note_title.strip()
                     st.session_state.knowledge_docs.append(
                         {
                             "id": f"note-{digest}",
-                            "title": note_title.strip(),
+                            "title": note_title_value,
                             "tags": note_tags.strip(),
                             "content": note_text.strip(),
+                            "extension": "md",
                             "builtin": False,
                         }
+                    )
+                    register_project_material(
+                        note_title_value,
+                        KNOWLEDGE_CATEGORY,
+                        source="Заметка базы знаний",
+                        status="Сохранён в базе",
                     )
                     st.toast("Заметка добавлена.")
 
@@ -3421,21 +4266,51 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                 ]
                 st.toast("Пользовательские материалы удалены.")
 
-    ask = st.button(
-        "Найти ответ",
-        type="primary",
-        width="stretch",
-        disabled=not question.strip(),
-    )
-    if not question.strip():
-        st.info("Введите вопрос о регламенте, расписании или проектной инструкции.")
-
-    if ask and question.strip():
-        st.session_state.chat_messages.append(
-            {"role": "user", "content": question, "sources": []}
+    ask_column, summary_column, terms_column = st.columns(3, gap="small")
+    with ask_column:
+        ask = st.button(
+            "Найти ответ",
+            type="primary",
+            width="stretch",
+            disabled=not question.strip(),
         )
-        sources = retrieve_knowledge(question)
-        source_titles = [document["title"] for document in sources]
+    with summary_column:
+        make_summary = st.button(
+            "Сделать конспект",
+            width="stretch",
+            disabled=not st.session_state.knowledge_docs,
+        )
+    with terms_column:
+        extract_terms = st.button(
+            "Ключевые термины",
+            width="stretch",
+            disabled=not st.session_state.knowledge_docs,
+        )
+    if not question.strip():
+        st.info(
+            "Введите вопрос или используйте кнопки конспекта и ключевых терминов."
+        )
+
+    effective_question = question.strip()
+    if make_summary:
+        effective_question = (
+            question.strip()
+            or "Составь краткий конспект загруженных материалов, выдели основные "
+            "тезисы и практические выводы."
+        )
+    elif extract_terms:
+        effective_question = (
+            question.strip()
+            or "Выдели ключевые термины из загруженных материалов и кратко объясни "
+            "каждый простым языком."
+        )
+
+    if (ask or make_summary or extract_terms) and effective_question:
+        st.session_state.chat_messages.append(
+            {"role": "user", "content": effective_question, "sources": []}
+        )
+        sources = retrieve_knowledge(effective_question)
+        source_titles = knowledge_source_labels(sources, effective_question)
         if not llm_ready(config):
             if sources:
                 excerpts = "\n\n".join(
@@ -3455,7 +4330,7 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
             with st.spinner("Ищу ответ в источниках…"):
                 try:
                     answer = call_llm(
-                        student_prompt(question, sources),
+                        student_prompt(effective_question, sources),
                         config,
                         system_prompt=(
                             "Ты студенческий ассистент. Никогда не выдумывай официальные "
@@ -3498,7 +4373,7 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
         ]
         st.rerun()
 
-    for message in st.session_state.chat_messages:
+    for message_index, message in enumerate(st.session_state.chat_messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
             if message.get("sources"):
@@ -3507,6 +4382,20 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                     for source in message["sources"]
                 )
                 st.markdown(tags, unsafe_allow_html=True)
+            if message["role"] == "assistant" and len(message.get("content", "")) >= 80:
+                message_digest = hashlib.sha1(
+                    message.get("content", "").encode("utf-8")
+                ).hexdigest()[:8]
+                if st.button(
+                    "Сохранить ответ в проекте",
+                    key=f"save_answer_{message_index}_{message_digest}",
+                    width="content",
+                ):
+                    if save_answer_as_note(str(message.get("content", ""))):
+                        st.toast("Ответ сохранён как источник проекта.")
+                        st.rerun()
+                    else:
+                        st.info("Этот ответ уже сохранён.")
 
 
 def render_assistant_task_closer() -> None:
@@ -3577,13 +4466,309 @@ def render_assistant_task_closer() -> None:
         st.rerun()
 
 
+def open_material_section(category: str) -> None:
+    if category == KNOWLEDGE_CATEGORY:
+        st.session_state.ai_assistant_mode = "База знаний"
+        st.session_state.active_section = AI_ASSISTANT_SECTION
+    else:
+        st.session_state.active_section = category
+    st.rerun()
+
+
+def render_material_registry() -> None:
+    with st.expander("Материалы проекта", expanded=False):
+        st.caption(
+            "Перетащите файлы. Платформа предложит раздел по формату и названию, "
+            "после чего материал можно вручную переместить в другой раздел."
+        )
+        materials = st.file_uploader(
+            "Перетащите материалы проекта или выберите",
+            type=["txt", "md", "pdf", "png", "jpg", "jpeg"],
+            accept_multiple_files=True,
+            key="project_material_uploader",
+        )
+        suggestions = []
+        for uploaded in materials or []:
+            category = infer_material_category(uploaded.name)
+            digest = hashlib.sha1(uploaded.getvalue()).hexdigest()
+            suggestions.append(
+                {
+                    "name": uploaded.name,
+                    "category": category,
+                    "reason": material_route_reason(uploaded.name, category),
+                    "digest": digest,
+                }
+            )
+            st.caption(
+                f"**{uploaded.name}** → {category}. "
+                f"{material_route_reason(uploaded.name, category)}"
+            )
+            if digest not in st.session_state.project_material_upload_seen:
+                register_project_material(
+                    uploaded.name,
+                    category,
+                    source="Автоматическая сортировка",
+                    status="Ожидает обработки",
+                )
+                st.session_state.project_material_upload_seen.append(digest)
+        if suggestions:
+            st.caption(
+                "Файлы автоматически добавлены в структуру. Раздел можно изменить ниже."
+            )
+
+        if not st.session_state.project_materials:
+            st.info("В структуре проекта пока нет зарегистрированных материалов.")
+            return
+
+        for material in st.session_state.project_materials:
+            with st.container(border=True):
+                info_col, category_col, action_col = st.columns(
+                    [3.0, 1.5, 1.0],
+                    vertical_alignment="center",
+                )
+                with info_col:
+                    st.markdown(f"**{material.get('name', 'Материал')}**")
+                    st.caption(
+                        f"{material.get('extension', '—')} · "
+                        f"{material.get('uploaded_at', '—')} · "
+                        f"{material.get('source', '—')} · "
+                        f"{material.get('status', '—')}"
+                    )
+                current_category = material.get("category", DOCUMENT_SECTION)
+                with category_col:
+                    new_category = st.selectbox(
+                        "Раздел материала",
+                        MATERIAL_CATEGORIES,
+                        index=MATERIAL_CATEGORIES.index(current_category)
+                        if current_category in MATERIAL_CATEGORIES
+                        else 0,
+                        key=f"material_category_{material['id']}",
+                    )
+                    if new_category != current_category and st.button(
+                        "Переместить",
+                        key=f"move_material_{material['id']}",
+                        width="content",
+                    ):
+                        material["category"] = new_category
+                        material["status"] = "Перемещён вручную"
+                        st.toast("Материал перемещён между разделами.")
+                        st.rerun()
+                with action_col:
+                    st.button(
+                        "Открыть раздел",
+                        key=f"open_material_{material['id']}",
+                        width="content",
+                        on_click=open_material_section,
+                        args=(current_category,),
+                    )
+                    if st.button(
+                        "Убрать",
+                        key=f"remove_material_{material['id']}",
+                        width="content",
+                    ):
+                        st.session_state.project_materials = [
+                            item
+                            for item in st.session_state.project_materials
+                            if item.get("id") != material["id"]
+                        ]
+                        st.rerun()
+
+
+def render_project_structure() -> None:
+    with st.expander("Структура проекта", expanded=False):
+        readiness, done_count, overdue = readiness_metrics(st.session_state.tasks)
+        doc_analysis = st.session_state.doc_analysis
+        drawing_analysis = st.session_state.drawing_analysis
+        metric_columns = st.columns(4)
+        metric_columns[0].metric("Готовность", f"{readiness:.0f}%")
+        metric_columns[1].metric(
+            "Документы",
+            f"{doc_analysis.get('completeness_score', 0)}/100"
+            if doc_analysis
+            else "—",
+        )
+        metric_columns[2].metric(
+            "Чертежи",
+            f"{drawing_analysis.get('score', 0)}/100"
+            if drawing_analysis
+            else "—",
+        )
+        metric_columns[3].metric("Материалы", len(st.session_state.project_materials))
+
+        status_counts = {
+            status: sum(
+                1
+                for task in st.session_state.tasks
+                if normalize_task_status(task.get("status")) == status
+            )
+            for status in TASK_STATUSES
+        }
+        st.markdown("**Задачи по статусам**")
+        st.markdown(
+            " · ".join(f"{status}: {count}" for status, count in status_counts.items())
+        )
+        st.caption(f"Завершено: {done_count}. Просрочено: {overdue}.")
+
+        missing_sections = []
+        if doc_analysis:
+            missing_sections = [
+                str(item.get("section", "Раздел"))
+                for item in doc_analysis.get("completeness", [])
+                if str(item.get("status", "")).lower() == "missing"
+            ]
+        st.markdown("**Незаполненные направления**")
+        if missing_sections:
+            st.markdown(
+                " ".join(
+                    f'<span class="completeness-badge">{html.escape(section)}</span>'
+                    for section in missing_sections
+                ),
+                unsafe_allow_html=True,
+            )
+        else:
+            st.caption("Аудит документов ещё не выявил отсутствующих разделов.")
+
+        next_steps = []
+        if st.session_state.mentor_result:
+            next_steps = mentor_action_plan(st.session_state.mentor_result, limit=5)
+        st.markdown("**Следующие действия**")
+        if next_steps:
+            for step in next_steps:
+                st.markdown(f"- {step}")
+        else:
+            st.caption("Оцените проект в ИИ-помощнике, чтобы получить следующие шаги.")
+
+
+def render_smart_commands(config: LLMConfig) -> None:
+    st.markdown("### Smart Commands")
+    st.caption(
+        "Управляйте задачами обычным текстом. Перед изменением срока, приоритета "
+        "или разбиением задачи платформа попросит подтверждение."
+    )
+    st.markdown(
+        "Примеры: «Что мне нужно сделать сегодня?», «Составь план на неделю», "
+        "«Создай задачу: проверить ТЗ, срок завтра, приоритет высокий», "
+        "«Перенеси T-001 на пятницу», «Разбей T-002 на подзадачи: собрать данные; "
+        "проверить результат», «Покажи ошибки проекта», «Изучи документ»."
+    )
+    command = st.text_area(
+        "Команда",
+        placeholder="Напишите, что нужно сделать с проектом или задачами",
+        height=90,
+        key="smart_command_input",
+    )
+    submitted = st.button(
+        "Выполнить команду",
+        type="primary",
+        width="content",
+        disabled=not command.strip(),
+        key="run_smart_command",
+    )
+    if submitted and command.strip():
+        parsed = parse_smart_command(command, st.session_state.tasks)
+        if parsed.get("needs_confirmation"):
+            st.session_state.smart_command_pending = {
+                **parsed,
+                "command": command.strip(),
+                "preview": smart_command_preview(parsed, st.session_state.tasks),
+            }
+        elif parsed.get("action") == "unknown":
+            st.session_state.smart_command_last_result = str(parsed.get("message", ""))
+        else:
+            result, changed = execute_smart_command(parsed, config)
+            if changed:
+                st.session_state.smart_command_undo = st.session_state.get(
+                    "smart_command_undo"
+                )
+            st.session_state.smart_command_last_result = result
+            st.session_state.smart_command_history.insert(
+                0,
+                {
+                    "command": command.strip(),
+                    "result": result,
+                    "changed": changed,
+                    "timestamp": datetime.now().strftime("%d.%m.%Y %H:%M"),
+                },
+            )
+        st.rerun()
+
+    pending = st.session_state.smart_command_pending
+    if pending:
+        st.warning(pending.get("preview", "Подтвердить команду?"))
+        confirm_col, cancel_col = st.columns(2)
+        with confirm_col:
+            if st.button(
+                "Подтвердить",
+                type="primary",
+                width="stretch",
+                key="confirm_smart_command",
+            ):
+                result, changed = execute_smart_command(pending, config)
+                st.session_state.smart_command_last_result = result
+                st.session_state.smart_command_history.insert(
+                    0,
+                    {
+                        "command": pending.get("command", ""),
+                        "result": result,
+                        "changed": changed,
+                        "timestamp": datetime.now().strftime("%d.%m.%Y %H:%M"),
+                    },
+                )
+                st.session_state.smart_command_pending = None
+                st.rerun()
+        with cancel_col:
+            if st.button(
+                "Отменить команду",
+                width="stretch",
+                key="cancel_smart_command",
+            ):
+                st.session_state.smart_command_pending = None
+                st.rerun()
+
+    if st.session_state.smart_command_last_result:
+        st.markdown(st.session_state.smart_command_last_result)
+
+    undo = st.session_state.smart_command_undo
+    if undo:
+        if st.button(
+            f"Отменить последнее изменение: {undo.get('label', 'команда')}",
+            width="content",
+            key="undo_smart_command",
+        ):
+            st.session_state.tasks = copy.deepcopy(undo.get("tasks", []))
+            st.session_state.task_counter = int(undo.get("task_counter", 6))
+            st.session_state.smart_command_undo = None
+            st.session_state.smart_command_last_result = "Последнее изменение отменено."
+            st.rerun()
+
+    with st.expander("История команд", expanded=False):
+        if not st.session_state.smart_command_history:
+            st.caption("Команды ещё не выполнялись.")
+        else:
+            for item in st.session_state.smart_command_history[:15]:
+                marker = "изменено" if item.get("changed") else "без изменений"
+                st.markdown(
+                    f"**{item.get('timestamp', '—')} · {marker}**  \n"
+                    f"`{item.get('command', '')}`"
+                )
+                st.caption(item.get("result", ""))
+
+    render_material_registry()
+    render_project_structure()
+
+
 def render_ai_assistant_module(config: LLMConfig) -> None:
     render_section_header(
         "ИИ-помощник",
         "Задайте вопрос по источникам, оцените проект или завершите задачу.",
     )
     default_mode = "База знаний"
-    assistant_options = ["База знаний", "Оценка проекта", "Завершение задачи"]
+    assistant_options = [
+        "База знаний",
+        "Оценка проекта",
+        "Завершение задачи",
+        "Smart Commands",
+    ]
     if st.session_state.get("ai_assistant_mode") not in assistant_options:
         st.session_state.ai_assistant_mode = default_mode
     assistant_mode = st.segmented_control(
@@ -3595,6 +4780,7 @@ def render_ai_assistant_module(config: LLMConfig) -> None:
             "База знаний": f":material/menu_book: {value}",
             "Оценка проекта": f":material/explore: {value}",
             "Завершение задачи": f":material/task_alt: {value}",
+            "Smart Commands": f":material/terminal: {value}",
         }[value],
     ) or default_mode
 
@@ -3602,6 +4788,8 @@ def render_ai_assistant_module(config: LLMConfig) -> None:
         render_mentor_module(config, show_header=False)
     elif assistant_mode == "Завершение задачи":
         render_assistant_task_closer()
+    elif assistant_mode == "Smart Commands":
+        render_smart_commands(config)
     else:
         render_student_module(config, show_header=False)
 
@@ -5036,6 +6224,12 @@ def render_drawing_module(config: LLMConfig) -> None:
     except Exception as exc:
         st.error(str(exc))
         return
+    register_project_material(
+        uploaded.name,
+        DRAWING_SECTION,
+        source="Раздел «Чертежи»",
+        status=f"Страница {page_index + 1} подготовлена",
+    )
     image = Image.open(io.BytesIO(drawing["png_bytes"])).convert("RGB")
 
     st.image(
@@ -5522,6 +6716,7 @@ def main() -> None:
     config = render_sidebar()
     render_header()
     active_section = render_navigation()
+    render_quick_ai_access(config, active_section)
 
     if active_section == HOME_SECTION:
         render_home(config)
