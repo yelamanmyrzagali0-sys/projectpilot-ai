@@ -49,6 +49,50 @@ class PdfFontTests(unittest.TestCase):
         self.assertTrue(report.startswith(b"%PDF"))
         self.assertGreater(len(report), 1000)
 
+    def test_pdf_with_bbox_finding_starts_with_pdf_header(self) -> None:
+        config = app.LLMConfig(
+            mode="local",
+            provider="Ollama",
+            model="test-model",
+            api_key="",
+            endpoint="http://localhost:11434",
+            temperature=0.1,
+            max_tokens=1800,
+        )
+        analysis = {
+            "score": 50,
+            "analysis_failed": False,
+            "analysis_mode": "vision_model",
+            "check_type": "full",
+            "summary": "Проверка чертежа выполнена.",
+            "findings": [
+                {
+                    "id": "H-01",
+                    "severity": "warning",
+                    "title": "Проверка привязки",
+                    "observation": "Замечание с координатами.",
+                    "evidence": "Размер 1200 мм.",
+                    "norm_id": "GENERAL",
+                    "source": "Проверка",
+                    "clause": "—",
+                    "requirement": "Проверить расположение.",
+                    "recommendation": "Уточнить привязку.",
+                    "confidence": 60,
+                    "bbox": [0.1, 0.2, 0.45, 0.6],
+                }
+            ],
+            "counts": {"error": 0, "warning": 1, "ok": 0},
+            "limitations": [],
+        }
+        report = app.build_drawing_pdf(
+            analysis=analysis,
+            filename="план.pdf",
+            page_index=0,
+            config=config,
+            overlay_image=None,
+        )
+        self.assertTrue(report.startswith(b"%PDF"))
+
 
 class AiSettingsRestrictionTests(unittest.TestCase):
     def setUp(self) -> None:

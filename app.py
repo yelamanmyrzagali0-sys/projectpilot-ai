@@ -5457,7 +5457,7 @@ def render_crm_module() -> None:
 
     with st.container(key="task_header"):
         heading_column, create_column, view_column = st.columns(
-            [5.2, 1.2, 1.9],
+            [4.1, 1.15, 2.75],
             gap="small",
             vertical_alignment="center",
         )
@@ -5742,6 +5742,14 @@ def normalize_bbox(value: Any) -> list[float] | None:
     if x2 - x1 < 0.005 or y2 - y1 < 0.005:
         return None
     return [round(x1, 4), round(y1, 4), round(x2, 4), round(y2, 4)]
+
+
+def format_bbox(value: Any) -> str:
+    bbox = normalize_bbox(value)
+    if bbox is None:
+        return "Без привязки к месту"
+    x1, y1, x2, y2 = bbox
+    return f"x {x1:.2f}–{x2:.2f}, y {y1:.2f}–{y2:.2f}"
 
 
 def normalize_drawing_analysis(
@@ -6150,8 +6158,7 @@ def drawing_report_markdown(
                 "",
                 f"**Рекомендация:** {finding.get('recommendation') or '—'}",
                 "",
-                f"**Привязка к месту:** "
-                f"{finding.get('bbox') or 'Без привязки к месту'}",
+                f"**Привязка к месту:** {format_bbox(finding.get('bbox'))}",
                 "",
             ]
         )
@@ -6225,7 +6232,7 @@ def build_drawing_pdf(
     )
 
     def clean(value: Any, fallback: str = "—") -> str:
-        text = str(value if value not in {None, ""} else fallback)
+        text = str(value if value is not None and value != "" else fallback)
         return (
             text.replace("\r", " ")
             .replace("\t", " ")
@@ -6429,7 +6436,7 @@ def build_drawing_pdf(
             ("Требование", finding.get("requirement")),
             ("Рекомендация", finding.get("recommendation")),
             ("Уверенность ИИ", f"{finding.get('confidence', 0)}%"),
-            ("Привязка к месту", finding.get("bbox") or "Без привязки к месту"),
+            ("Привязка к месту", format_bbox(finding.get("bbox"))),
         ]
         detail_table = Table(
             [
@@ -6479,7 +6486,7 @@ def build_drawing_pdf(
 def render_drawing_card(finding: dict[str, Any]) -> None:
     severity = finding.get("severity", "warning")
     label, color = DRAWING_SEVERITIES.get(severity, DRAWING_SEVERITIES["warning"])
-    location = finding.get("bbox") or "Без привязки к месту"
+    location = format_bbox(finding.get("bbox"))
     st.markdown(
         f"""
         <div class="drawing-card {html.escape(severity)}">
