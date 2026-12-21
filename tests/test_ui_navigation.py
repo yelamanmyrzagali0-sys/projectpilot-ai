@@ -33,7 +33,7 @@ class NavigationAppTests(unittest.TestCase):
         page_markdown = "\n".join(item.value for item in at.markdown)
         self.assertNotIn("Быстрый старт", page_markdown)
         self.assertNotIn("Как начать за 3 шага", page_markdown)
-        task_buttons = [button for button in at.button if button.label == "Все задачи"]
+        task_buttons = [button for button in at.button if button.label == "Все →"]
         self.assertEqual(len(task_buttons), 1)
         task_buttons[0].click().run()
         self.assertEqual(at.session_state.active_section, app.TASKS_SECTION)
@@ -51,13 +51,13 @@ class NavigationAppTests(unittest.TestCase):
         at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
         self.open_sidebar_section(at, app.AI_ASSISTANT_SECTION)
         answer_button = next(
-            button for button in at.button if button.label == "Найти ответ"
+            button for button in at.button if button.label == "Найти"
         )
         self.assertFalse(answer_button.disabled)
 
         at.segmented_control[0].set_value("Smart Commands").run()
         command_button = next(
-            button for button in at.button if button.label == "Выполнить команду"
+            button for button in at.button if button.label == "Выполнить"
         )
         self.assertFalse(command_button.disabled)
         self.assertFalse([item.message for item in at.exception])

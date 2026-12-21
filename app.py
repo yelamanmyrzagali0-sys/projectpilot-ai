@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -283,9 +284,11 @@ def inject_styles() -> None:
                 #f5f7fb;
         }
         .block-container {
-            max-width: 1440px;
-            padding-top: 1.2rem;
-            padding-bottom: 80px;
+            max-width: 1200px !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            padding: 24px !important;
+            padding-bottom: 80px !important;
         }
         .stApp h1,
         .stApp h2 {
@@ -350,20 +353,25 @@ def inject_styles() -> None:
             color: #0f1b33 !important;
         }
         .brand-card {
-            padding: 0.95rem 1rem;
-            margin-bottom: 1rem;
+            padding: 0.62rem 0.72rem;
+            margin-bottom: 0.65rem;
             border: 1px solid rgba(255, 255, 255, 0.18);
             border-radius: 14px;
             background: rgba(255, 255, 255, 0.08);
         }
         .brand-card strong {
             display: block;
-            font-size: 1.12rem;
+            font-size: 0.98rem;
             color: white;
+            white-space: nowrap;
         }
         .brand-card span {
+            display: block;
             color: rgba(255, 255, 255, 0.68);
-            font-size: 0.82rem;
+            font-size: 0.7rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .page-header-copy {
             margin: 0.1rem 0 0.75rem;
@@ -977,47 +985,277 @@ def inject_styles() -> None:
         div[data-testid="stFileUploaderDropzoneInstructions"] {
             display: none !important;
         }
-        @media (min-width: 641px) {
+        [data-testid="stHeader"],
+        [data-testid="stToolbarActions"],
+        [data-testid="stMainMenu"] {
+            display: none !important;
+        }
+        iframe.stIFrame {
+            display: none !important;
+        }
+        .stMainBlockContainer > div > div:has(> iframe.stIFrame) {
+            display: none !important;
+        }
+        .stMainBlockContainer > div > div[data-testid="stElementContainer"]:has(style) {
+            display: none !important;
+        }
+        .stButton > button,
+        .stDownloadButton > button,
+        .stFormSubmitButton > button,
+        button[data-testid="stBaseButton-primary"],
+        button[data-testid="stBaseButton-secondary"],
+        button[data-testid="stBaseButton-tertiary"] {
+            width: auto !important;
+            min-width: 120px !important;
+            max-width: 240px !important;
+            height: 38px !important;
+            min-height: 38px !important;
+            padding: 0 16px !important;
+            white-space: nowrap !important;
+            border-radius: 11px !important;
+            font-weight: 650 !important;
+        }
+        .stButton > button p,
+        .stDownloadButton > button p,
+        .stFormSubmitButton > button p,
+        button[data-testid="stBaseButton-primary"] p,
+        button[data-testid="stBaseButton-secondary"] p,
+        button[data-testid="stBaseButton-tertiary"] p {
+            margin: 0 !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            white-space: nowrap !important;
+        }
+        .stFormSubmitButton {
+            display: flex;
+            justify-content: flex-end;
+        }
+        .st-key-top_sticky_header {
+            position: sticky !important;
+            top: 0 !important;
+            z-index: 1005 !important;
+            margin: 0 -4px 14px !important;
+            padding: 10px 4px 8px !important;
+            border-bottom: 1px solid var(--line);
+            background: rgba(245, 247, 251, 0.96);
+            backdrop-filter: blur(8px);
+        }
+        .stMainBlockContainer > div > div:has(> .st-key-top_sticky_header) {
+            position: sticky !important;
+            top: 0 !important;
+            z-index: 1005 !important;
+        }
+        .sticky-section-title {
+            color: var(--ink);
+            font-size: 1.25rem;
+            font-weight: 700;
+            line-height: 1.15;
+        }
+        .flow-steps {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            margin-top: 7px;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+        .flow-steps::-webkit-scrollbar {
+            display: none;
+        }
+        .flow-step {
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #edf1f7;
+            color: var(--muted);
+            font-size: 0.73rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .flow-step.done {
+            background: #e8f0ff;
+            color: #365ca8;
+        }
+        .flow-step.active {
+            background: var(--brand);
+            color: #ffffff;
+            font-weight: 700;
+        }
+        .flow-arrow {
+            color: #96a3b7;
+            font-size: 0.78rem;
+        }
+        .hero-block {
+            padding: 14px 20px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: linear-gradient(135deg, #ffffff 0%, #f4f8ff 100%);
+            box-shadow: var(--shadow);
+        }
+        .hero-block h1 {
+            margin: 0.1rem 0 0.2rem;
+            color: var(--ink);
+            font-size: clamp(1.45rem, 2.1vw, 1.8rem);
+            line-height: 1.12;
+            letter-spacing: -0.025em;
+        }
+        .hero-block p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.86rem;
+            line-height: 1.45;
+        }
+        .st-key-overview_metrics div[data-testid="stMetric"] {
+            min-height: 82px !important;
+            padding: 0.62rem 0.75rem !important;
+        }
+        .st-key-overview_metrics div[data-testid="stMetricValue"] {
+            font-size: 1.3rem !important;
+        }
+        .home-task-row {
+            padding: 0.62rem 0.85rem !important;
+        }
+        .home-task-heading h2 {
+            font-size: 1.25rem !important;
+        }
+        .result-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 8px;
+            padding: 9px 12px;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: var(--surface);
+            box-shadow: var(--shadow);
+            color: var(--ink);
+            font-size: 0.86rem;
+            font-weight: 650;
+            white-space: nowrap;
+            overflow-x: auto;
+        }
+        .result-line .score { color: var(--brand); }
+        .result-line .critical { color: var(--error); }
+        .file-list {
+            margin: 2px 0 2px;
+            color: var(--ink);
+            font-size: 0.84rem;
+            font-weight: 650;
+            overflow-wrap: anywhere;
+        }
+        .task-count-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+        }
+        .task-count-chip {
+            display: inline-flex;
+            padding: 5px 10px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: #ffffff;
+            color: var(--ink);
+            font-size: 0.75rem;
+            font-weight: 650;
+            white-space: nowrap;
+        }
+        .task-count-chip.urgent { color: #9a5a00; background: #fff7e4; }
+        .task-count-chip.overdue { color: #b52f3b; background: #fdecee; }
+        .task-count-chip.done { color: #0b7d3e; background: #eaf8f0; }
+        .st-key-drawing_preview img {
+            display: block !important;
+            width: auto !important;
+            max-width: 100% !important;
+            max-height: 205px !important;
+            margin: 0 auto !important;
+            object-fit: contain !important;
+            border-radius: 10px;
+        }
+        .demo-note.compact {
+            margin: 0.25rem 0 0.4rem;
+            padding: 0.42rem 0.6rem;
+            font-size: 0.72rem;
+        }
+        .assistant-source-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px 0;
+            border-bottom: 1px solid var(--line);
+            color: var(--ink);
+            font-size: 0.8rem;
+        }
+        .assistant-source-row:last-child { border-bottom: 0; }
+        .assistant-source-row small { color: var(--muted); white-space: nowrap; }
+        [data-testid="stFileUploaderDropzone"] {
+            min-height: 64px !important;
+            padding: 0.55rem !important;
+        }
+        [data-testid="stFileUploader"] {
+            margin-bottom: 0.15rem !important;
+        }
+        @keyframes card-highlight {
+            0% {
+                border-color: rgba(31, 79, 209, 0.68);
+                background: #eef4ff;
+                box-shadow: 0 0 0 3px rgba(31, 79, 209, 0.22), var(--shadow);
+            }
+            75% {
+                border-color: rgba(31, 79, 209, 0.3);
+                background: #f6f9ff;
+                box-shadow: 0 0 0 2px rgba(31, 79, 209, 0.1), var(--shadow);
+            }
+            100% {
+                background: var(--surface);
+                box-shadow: var(--shadow);
+            }
+        }
+        .risk-card.recent,
+        .drawing-card.recent {
+            animation: card-highlight 2s ease-out;
+        }
+        @media (min-width: 768px) {
+            .stMainBlockContainer > div > div:has(> .st-key-mobile_bottom_nav) {
+                display: none !important;
+            }
             [data-testid="stSidebar"] {
                 position: fixed !important;
                 inset: 0 auto 0 0 !important;
-                width: 76px !important;
-                min-width: 76px !important;
-                max-width: 76px !important;
+                width: 200px !important;
+                min-width: 200px !important;
+                max-width: 200px !important;
                 height: 100vh !important;
                 z-index: 1001 !important;
                 transform: translateX(0) !important;
                 opacity: 1 !important;
+                visibility: visible !important;
+                display: block !important;
                 pointer-events: auto !important;
                 overflow: hidden !important;
-                box-shadow: 10px 0 28px rgba(16, 42, 67, 0.18) !important;
-                transition:
-                    width 220ms ease,
-                    min-width 220ms ease,
-                    max-width 220ms ease,
-                    box-shadow 220ms ease !important;
+                box-shadow: 8px 0 24px rgba(16, 42, 67, 0.14) !important;
+                transition: none !important;
             }
             .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover,
             .stApp:not(.sidebar-collapse-after-select):has(.sidebar-hover-zone:hover) [data-testid="stSidebar"] {
-                width: 300px !important;
-                min-width: 300px !important;
-                max-width: 300px !important;
-                box-shadow: 18px 0 42px rgba(16, 42, 67, 0.25) !important;
+                width: 200px !important;
+                min-width: 200px !important;
+                max-width: 200px !important;
+                box-shadow: 8px 0 24px rgba(16, 42, 67, 0.14) !important;
             }
             [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
-                width: 300px !important;
-                min-width: 300px !important;
+                width: 200px !important;
+                min-width: 200px !important;
                 overflow-x: hidden !important;
             }
             [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
-                padding-top: 0.8rem !important;
+                padding: 0.8rem 0.55rem 210px !important;
             }
             [data-testid="stMain"] {
-                width: calc(100% - 76px) !important;
-                margin-left: 76px !important;
+                width: calc(100% - 200px) !important;
+                margin-left: 200px !important;
             }
             [data-testid="stExpandSidebarButton"],
-            [data-testid="stSidebarCollapseButton"] {
+            [data-testid="stSidebarCollapseButton"],
+            [data-testid="stBaseButton-header"] {
                 display: none !important;
             }
             .sidebar-hover-zone {
@@ -1028,16 +1266,17 @@ def inject_styles() -> None:
                 padding: 0.55rem !important;
             }
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button {
-                justify-content: center;
-                width: 52px !important;
-                min-width: 52px !important;
-                height: 44px;
-                min-height: 44px;
-                padding: 0 !important;
+                justify-content: flex-start;
+                width: 100% !important;
+                min-width: 120px !important;
+                max-width: 172px !important;
+                height: 38px !important;
+                min-height: 38px !important;
+                padding: 0 12px !important;
                 border-color: rgba(255, 255, 255, 0.16) !important;
-                background: rgba(255, 255, 255, 0.065) !important;
+                background: rgba(255, 255, 255, 0.08) !important;
                 color: #f4fbff !important;
-                text-align: center;
+                text-align: left;
             }
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button *,
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button p {
@@ -1046,7 +1285,7 @@ def inject_styles() -> None:
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button [data-testid="stMarkdownContainer"],
             [data-testid="stSidebar"] .st-key-sidebar_section_nav [data-testid="stCaptionContainer"],
             [data-testid="stSidebar"] .brand-card {
-                display: none !important;
+                display: block !important;
             }
             .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav [data-testid="stCaptionContainer"],
             .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button [data-testid="stMarkdownContainer"] {
@@ -1055,8 +1294,9 @@ def inject_styles() -> None:
             .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button {
                 justify-content: flex-start;
                 width: 100% !important;
-                min-width: 0 !important;
-                padding: 0.45rem 0.8rem !important;
+                min-width: 120px !important;
+                max-width: 172px !important;
+                padding: 0 12px !important;
                 text-align: left;
             }
             [data-testid="stSidebar"] .st-key-sidebar_section_nav .stButton > button:hover {
@@ -1079,6 +1319,8 @@ def inject_styles() -> None:
                 inset: auto 0 0.7rem 0 !important;
                 z-index: 20;
                 padding: 0 0.55rem !important;
+                width: 200px !important;
+                box-sizing: border-box !important;
             }
             [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools .ai-status,
             [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stExpander"],
@@ -1088,22 +1330,26 @@ def inject_styles() -> None:
             .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stExpander"],
             .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools .stCaption,
             .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stCaptionContainer"] {
-                display: none !important;
+                display: block !important;
+            }
+            [data-testid="stSidebar"] .st-key-sidebar_bottom_tools .ai-status {
+                display: inline-flex !important;
             }
             [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"],
             .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] {
-                justify-content: center !important;
-                width: 52px !important;
-                min-width: 52px !important;
-                height: 48px !important;
-                padding: 0 !important;
+                justify-content: flex-start !important;
+                width: 172px !important;
+                min-width: 120px !important;
+                max-width: 172px !important;
+                height: 38px !important;
+                padding: 0 12px !important;
             }
             [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"],
             .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] {
-                display: none !important;
+                display: block !important;
             }
         }
-        @media (max-width: 640px) {
+        @media (max-width: 767px) {
             .block-container {
                 padding-left: 0.65rem;
                 padding-right: 0.65rem;
@@ -1318,6 +1564,101 @@ def inject_styles() -> None:
             .stTabs [data-baseweb="tab"] {
                 padding: 0 0.68rem;
                 font-size: 0.82rem;
+            }
+            .block-container {
+                max-width: 100% !important;
+                padding: 12px 12px calc(96px + env(safe-area-inset-bottom)) !important;
+            }
+            .st-key-top_sticky_header {
+                margin: 0 -4px 10px !important;
+                padding: 8px 4px 6px !important;
+            }
+            .sticky-section-title {
+                font-size: 1.1rem;
+            }
+            .flow-steps {
+                gap: 3px;
+            }
+            .flow-step {
+                padding: 3px 6px;
+                font-size: 0.63rem;
+            }
+            .flow-arrow {
+                font-size: 0.66rem;
+            }
+            .st-key-mobile_bottom_nav {
+                bottom: env(safe-area-inset-bottom) !important;
+            }
+            .st-key-mobile_bottom_nav .stButton > button {
+                min-width: 0 !important;
+                max-width: none !important;
+                height: 56px !important;
+                min-height: 56px !important;
+            }
+            .stButton > button,
+            .stDownloadButton > button,
+            .stFormSubmitButton > button,
+            button[data-testid="stBaseButton-primary"],
+            button[data-testid="stBaseButton-secondary"],
+            button[data-testid="stBaseButton-tertiary"] {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: none !important;
+            }
+            .stButton,
+            .stDownloadButton,
+            .stFormSubmitButton,
+            .stTooltipIcon:has(button[data-testid="stBaseButton-primary"]),
+            .stTooltipIcon:has(button[data-testid="stBaseButton-secondary"]),
+            .stTooltipIcon:has(button[data-testid="stBaseButton-tertiary"]),
+            .stTooltipHoverTarget:has(button[data-testid="stBaseButton-primary"]),
+            .stTooltipHoverTarget:has(button[data-testid="stBaseButton-secondary"]),
+            .stTooltipHoverTarget:has(button[data-testid="stBaseButton-tertiary"]) {
+                width: 100% !important;
+                max-width: none !important;
+            }
+            [class*="st-key-"][class*="_actions"] > div {
+                flex-wrap: wrap !important;
+                justify-content: stretch !important;
+            }
+            [class*="st-key-"][class*="_actions"] .stButton,
+            [class*="st-key-"][class*="_actions"] .stDownloadButton,
+            [class*="st-key-"][class*="_actions"] .stPopover {
+                width: 100% !important;
+            }
+            [data-testid="stPopoverButton"] {
+                width: 100% !important;
+                max-width: none !important;
+            }
+            .hero-block {
+                padding: 14px 16px;
+            }
+            .hero-block h1 {
+                font-size: 1.45rem;
+            }
+            .result-line {
+                font-size: 0.78rem;
+                white-space: normal;
+            }
+            .st-key-ai_assistant_mode [data-testid="stButtonGroup"],
+            .st-key-assistant_prompt_pill [data-testid="stButtonGroup"] {
+                overflow: visible !important;
+            }
+            .st-key-ai_assistant_mode [data-testid="stButtonGroup"] > div,
+            .st-key-ai_assistant_mode [data-testid="stButtonGroup"] [role="radiogroup"],
+            .st-key-assistant_prompt_pill [data-testid="stButtonGroup"] > div,
+            .st-key-assistant_prompt_pill [data-testid="stButtonGroup"] [role="radiogroup"] {
+                flex-wrap: wrap !important;
+                min-width: 0 !important;
+            }
+            .st-key-assistant_prompt_pill [data-testid="stButtonGroup"] button {
+                min-height: 28px !important;
+                padding: 2px 8px !important;
+                font-size: 0.72rem !important;
+            }
+            .st-key-student_question textarea {
+                height: 72px !important;
+                min-height: 72px !important;
             }
         }
         </style>
@@ -1560,6 +1901,24 @@ def render_sidebar_navigation() -> None:
     active = st.session_state.get("active_section", HOME_SECTION)
     if active not in SECTION_OPTIONS:
         active = HOME_SECTION
+    active_icon = SECTION_ICON_NAMES[active]
+    st.markdown(
+        f"""
+        <style>
+        [data-testid="stSidebar"] .st-key-sidebar_section_{active_icon} button {{
+            background: #ffffff !important;
+            border-color: #ffffff !important;
+            color: #0f1b33 !important;
+            box-shadow: 0 6px 16px rgba(6, 16, 36, 0.18) !important;
+        }}
+        [data-testid="stSidebar"] .st-key-sidebar_section_{active_icon} button * {{
+            color: #0f1b33 !important;
+            font-weight: 700 !important;
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
     with st.container(key="sidebar_section_nav"):
         st.caption("РАЗДЕЛЫ ПРОЕКТА")
         for section in SECTION_OPTIONS:
@@ -1567,8 +1926,8 @@ def render_sidebar_navigation() -> None:
                 section,
                 icon=f":material/{SECTION_ICON_NAMES[section]}:",
                 key=f"sidebar_section_{SECTION_ICON_NAMES[section]}",
-                type="primary" if section == active else "secondary",
-                width="stretch",
+                type="secondary",
+                width="content",
                 on_click=navigate_to_section,
                 args=(section,),
             )
@@ -1580,7 +1939,7 @@ def render_sidebar() -> LLMConfig:
             """
             <div class="brand-card">
                 <strong>ProjectPilot AI</strong>
-                <span>Аудит, чертежи, задачи и ИИ-помощник</span>
+                <span>Аудит и проверки</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1599,71 +1958,13 @@ def render_sidebar() -> LLMConfig:
                     language="bash",
                 )
 
-            st.caption(
-                "MVP работает в памяти текущей сессии. "
-                "Для постоянного хранения подключите БД."
-            )
+            st.caption("Данные хранятся только в текущей сессии.")
             config = render_ai_settings()
             status_placeholder.markdown(
                 ai_status_markup(config),
                 unsafe_allow_html=True,
             )
 
-    st.markdown(
-        '<div class="sidebar-hover-zone" aria-hidden="true"></div>',
-        unsafe_allow_html=True,
-    )
-    sidebar_script = """
-        <script>
-        (function () {
-            const parentWindow = window.parent;
-            const doc = parentWindow.document;
-            if (!doc.querySelector('[data-testid="stApp"]')) return;
-            if (parentWindow.__projectpilotSidebarGuard) return;
-            parentWindow.__projectpilotSidebarGuard = true;
-            let collapsedAfterSelection = false;
-            let pointerX = null;
-            let pointerY = null;
-            const setCollapsed = (value) => {
-                collapsedAfterSelection = value;
-                const app = doc.querySelector('.stApp');
-                if (!app) return;
-                app.classList.toggle('sidebar-collapse-after-select', value);
-            };
-            doc.addEventListener('click', (event) => {
-                const target = event.target && event.target.closest ? event.target : null;
-                if (!target) return;
-                if (target.closest('[data-testid="stSidebar"] .st-key-sidebar_section_nav button')) {
-                    pointerX = event.clientX;
-                    pointerY = event.clientY;
-                    setCollapsed(true);
-                }
-            }, false);
-            doc.addEventListener('mousemove', (event) => {
-                pointerX = event.clientX;
-                pointerY = event.clientY;
-                if (!collapsedAfterSelection) return;
-                const sidebar = doc.querySelector('[data-testid="stSidebar"]');
-                if (!sidebar) return;
-                const rect = sidebar.getBoundingClientRect();
-                const inside = pointerX >= rect.left && pointerX <= rect.right
-                    && pointerY >= rect.top && pointerY <= rect.bottom;
-                if (!inside) setCollapsed(false);
-            }, true);
-            new parentWindow.MutationObserver(() => {
-                if (!collapsedAfterSelection) return;
-                const app = doc.querySelector('.stApp');
-                if (app && !app.classList.contains('sidebar-collapse-after-select')) {
-                    app.classList.add('sidebar-collapse-after-select');
-                }
-            }).observe(doc.body, { childList: true, subtree: true });
-        })();
-        </script>
-        """
-    if hasattr(st, "iframe"):
-        st.iframe(sidebar_script, width=1, height=1)
-    else:
-        components_html(sidebar_script, height=0, width=0)
     return config
 
 
@@ -1676,6 +1977,21 @@ def render_navigation() -> str:
     selected = st.session_state.get("active_section") or HOME_SECTION
     if selected not in SECTION_OPTIONS:
         selected = HOME_SECTION
+    active_icon = SECTION_ICON_NAMES[selected]
+    st.markdown(
+        f"""
+        <style>
+        .st-key-mobile_bottom_nav .st-key-mobile_section_{active_icon} button {{
+            background: rgba(31, 79, 209, 0.09) !important;
+        }}
+        .st-key-mobile_bottom_nav .st-key-mobile_section_{active_icon} button * {{
+            color: var(--brand) !important;
+            font-weight: 700 !important;
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
     with st.container(key="mobile_bottom_nav"):
         nav_columns = st.columns(len(SECTION_OPTIONS), gap="small")
@@ -1685,8 +2001,8 @@ def render_navigation() -> str:
                     "ИИ" if section == AI_ASSISTANT_SECTION else section,
                     icon=f":material/{SECTION_ICON_NAMES[section]}:",
                     key=f"mobile_section_{SECTION_ICON_NAMES[section]}",
-                    type="primary" if section == selected else "secondary",
-                    width="stretch",
+                    type="secondary",
+                    width="content",
                     on_click=navigate_to_section,
                     args=(section,),
                 )
@@ -1718,32 +2034,32 @@ def render_quick_ai_access(config: LLMConfig, active_section: str) -> None:
                 else "ИИ не настроен. Доступны справка и команды по задачам."
             )
             if st.button(
-                "Спросить по базе знаний",
-                width="stretch",
+                "Спросить",
+                width="content",
                 key="quick_ai_knowledge",
                 on_click=open_assistant_mode,
                 args=("База знаний",),
             ):
                 pass
             if st.button(
-                "Открыть Smart Commands",
-                width="stretch",
+                "Команды",
+                width="content",
                 key="quick_ai_commands",
                 on_click=open_assistant_mode,
                 args=("Smart Commands",),
             ):
                 pass
             if st.button(
-                "Оценить проект",
-                width="stretch",
+                "Оценить",
+                width="content",
                 key="quick_ai_mentor",
                 on_click=open_assistant_mode,
                 args=("Оценка проекта",),
             ):
                 pass
             if st.button(
-                "Завершить задачу",
-                width="stretch",
+                "Завершить",
+                width="content",
                 key="quick_ai_close_task",
                 on_click=open_assistant_mode,
                 args=("Завершение задачи",),
@@ -1774,7 +2090,7 @@ def render_empty_state(icon: str, text: str) -> None:
     st.markdown(
         f"""
         <div class="empty-state">
-            <span class="material-symbols-rounded">{html.escape(icon)}</span>
+            <span class="material-symbols-rounded notranslate" translate="no" aria-hidden="true">{html.escape(icon)}</span>
             <span>{html.escape(text)}</span>
         </div>
         """,
@@ -1817,7 +2133,7 @@ def render_ai_settings() -> LLMConfig:
         st.popover(
             "Настройки ИИ",
             icon=":material/settings:",
-            width="stretch",
+            width="content",
         )
         if hasattr(st, "popover")
         else st.expander("Настройки ИИ", expanded=not any(configured_keys.values()))
@@ -1937,7 +2253,7 @@ def render_ai_settings() -> LLMConfig:
                 "В облачном режиме содержимое запросов отправляется выбранному API."
             )
 
-        if st.button("Проверить подключение", width="stretch"):
+        if st.button("Проверить", width="content", help="Проверить подключение к модели."):
             config_issue = llm_config_issue(config)
             if config_issue:
                 st.error(config_issue)
@@ -1967,6 +2283,165 @@ def render_header() -> None:
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_flow_steps(active_step: int) -> None:
+    steps = ["1 Загрузка", "2 Проверка ИИ", "3 Исправление", "4 Отчёт"]
+    active_step = max(1, min(4, active_step))
+    markup: list[str] = []
+    for index, label in enumerate(steps, start=1):
+        state = "active" if index == active_step else ("done" if index < active_step else "")
+        markup.append(f'<span class="flow-step {state}">{html.escape(label)}</span>')
+        if index < len(steps):
+            markup.append('<span class="flow-arrow" aria-hidden="true">→</span>')
+    st.markdown(
+        f'<div class="flow-steps">{"".join(markup)}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def current_flow_step(section: str) -> int:
+    if section == DOCUMENT_SECTION:
+        if st.session_state.get("doc_report_downloaded"):
+            return 4
+        if st.session_state.get("doc_analysis"):
+            return 3
+        if st.session_state.get("document_text"):
+            return 2
+        return 1
+    if section == DRAWING_SECTION:
+        if st.session_state.get("drawing_report_downloaded"):
+            return 4
+        if st.session_state.get("drawing_analysis"):
+            return 3
+        if st.session_state.get("drawing_source_hash"):
+            return 2
+        return 1
+    return 1
+
+
+def project_export_bytes() -> bytes:
+    overlay = st.session_state.get("drawing_overlay_bytes")
+    payload = {
+        "app": APP_NAME,
+        "saved_at": datetime.now().isoformat(timespec="seconds"),
+        "active_section": st.session_state.get("active_section", HOME_SECTION),
+        "project_profile": st.session_state.get("project_profile", {}),
+        "tasks": st.session_state.get("tasks", []),
+        "task_counter": st.session_state.get("task_counter", 0),
+        "documents": st.session_state.get("documents", []),
+        "doc_analysis": st.session_state.get("doc_analysis"),
+        "doc_truncated": st.session_state.get("doc_truncated", False),
+        "drawing_analysis": st.session_state.get("drawing_analysis"),
+        "drawing_norms_text": st.session_state.get("drawing_norms_text", DEFAULT_DRAWING_NORMS),
+        "drawing_overlay_png_b64": (
+            base64.b64encode(overlay).decode("ascii")
+            if isinstance(overlay, (bytes, bytearray))
+            else None
+        ),
+        "knowledge_docs": st.session_state.get("knowledge_docs", []),
+        "chat_messages": st.session_state.get("chat_messages", []),
+        "mentor_result": st.session_state.get("mentor_result"),
+        "project_materials": st.session_state.get("project_materials", []),
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+
+
+def notify_project_saved() -> None:
+    st.toast("Проект сохранён в JSON.")
+
+
+def mark_report_downloaded(state_key: str) -> None:
+    st.session_state[state_key] = True
+    st.toast("Отчёт скачан.")
+
+
+def render_sticky_header(active_section: str) -> None:
+    with st.container(key="top_sticky_header"):
+        title_col, action_col = st.columns(
+            [5, 2],
+            gap="small",
+            vertical_alignment="center",
+        )
+        with title_col:
+            st.markdown(
+                f'<div class="sticky-section-title">{html.escape(active_section)}</div>',
+                unsafe_allow_html=True,
+            )
+        with action_col:
+            with st.container(
+                key="header_project_actions",
+                horizontal=True,
+                horizontal_alignment="right",
+            ):
+                st.download_button(
+                    "Сохранить проект",
+                    data=project_export_bytes(),
+                    file_name="projectpilot_project.json",
+                    mime="application/json",
+                    width="content",
+                    on_click=notify_project_saved,
+                    key="save_project_json",
+                    help="Скачать проект, задачи и результаты проверок в JSON.",
+                )
+        if active_section in {DOCUMENT_SECTION, DRAWING_SECTION}:
+            render_flow_steps(current_flow_step(active_section))
+
+
+def set_page_language() -> None:
+    script = """
+        <script>
+        (function () {
+            try {
+                const doc = window.parent.document;
+                doc.documentElement.lang = "ru";
+                doc.documentElement.setAttribute("translate", "no");
+            } catch (_error) {}
+        })();
+        </script>
+    """
+    if hasattr(st, "iframe"):
+        st.iframe(script, width=1, height=1)
+    else:
+        components_html(script, height=0, width=0)
+
+
+def load_demo_example() -> None:
+    demo_path = Path(__file__).resolve().parent / "data" / "demo" / "demo_project.md"
+    text = demo_path.read_text(encoding="utf-8").strip()
+    documents = [
+        {
+            "name": demo_path.name,
+            "text": text,
+            "pages": 1,
+            "extension": "md",
+        }
+    ]
+    st.session_state.documents = documents
+    st.session_state.doc_source_files = [demo_path.name]
+    st.session_state.document_text = f"=== {demo_path.name} ===\n{text}"
+    st.session_state.doc_truncated = False
+    st.session_state.doc_analysis = heuristic_document_audit(text, documents)
+    st.session_state.doc_report_downloaded = False
+    st.session_state.document_highlight_at = time.time()
+    risks = st.session_state.doc_analysis.get("risks", [])
+    st.session_state.document_highlight_index = next(
+        (
+            index
+            for index, risk in enumerate(risks)
+            if str(risk.get("level", "")).lower() == "high"
+        ),
+        None,
+    )
+    register_project_material(
+        demo_path.name,
+        DOCUMENT_SECTION,
+        source="Пример",
+        status="Текст извлечён",
+    )
+    st.session_state.active_section = DOCUMENT_SECTION
+    st.toast("Пример загружен.")
+    st.rerun()
 
 
 def call_llm(
@@ -2554,7 +3029,7 @@ def document_prompt(text: str, file_names: list[str]) -> str:
 """.strip()
 
 
-def risk_card(risk: dict[str, Any]) -> None:
+def risk_card(risk: dict[str, Any], recent: bool = False) -> None:
     level = str(risk.get("level", "medium")).lower()
     if level not in {"high", "medium", "low"}:
         level = "medium"
@@ -2563,9 +3038,10 @@ def risk_card(risk: dict[str, Any]) -> None:
     evidence = html.escape(str(risk.get("evidence", "—")))
     impact = html.escape(str(risk.get("impact", "—")))
     recommendation = html.escape(str(risk.get("recommendation", "—")))
+    recent_class = " recent" if recent else ""
     st.markdown(
         f"""
-        <div class="risk-card {level}">
+        <div class="risk-card {level}{recent_class}">
             <div class="mini-kicker">{labels[level]}</div>
             <b>{title}</b>
             <p><strong>Основание:</strong> {evidence}</p>
@@ -2639,9 +3115,10 @@ def add_task(
     if any(task["title"].casefold() == title.casefold() for task in st.session_state.tasks):
         return False
     st.session_state.task_counter += 1
+    task_id = f"T-{st.session_state.task_counter:03d}"
     st.session_state.tasks.append(
         {
-            "id": f"T-{st.session_state.task_counter:03d}",
+            "id": task_id,
             "title": title,
             "owner": owner,
             "module": module,
@@ -2652,6 +3129,8 @@ def add_task(
             "source": source,
         }
     )
+    st.session_state.task_highlight_id = task_id
+    st.session_state.task_highlight_nonce = time.time_ns()
     return True
 
 
@@ -3536,6 +4015,12 @@ def initialize_state() -> None:
         "document_text": "",
         "doc_truncated": False,
         "doc_source_files": [],
+        "doc_upload_signature": "",
+        "doc_errors": [],
+        "doc_report_downloaded": False,
+        "doc_notice": ("", ""),
+        "document_highlight_index": None,
+        "document_highlight_at": 0.0,
         "project_profile": {
             "name": "ProjectPilot AI",
             "goal": (
@@ -3558,13 +4043,20 @@ def initialize_state() -> None:
         "mentor_mode": "",
         "tasks": starter_tasks(),
         "task_counter": 6,
+        "task_highlight_id": "",
+        "task_highlight_nonce": 0,
         "knowledge_docs": starter_knowledge(),
         "drawing_norms_text": DEFAULT_DRAWING_NORMS,
         "drawing_analysis": None,
         "drawing_overlay_bytes": None,
         "drawing_source_hash": "",
         "drawing_source_name": "",
+        "drawing_source_page": 0,
         "drawing_checker": "",
+        "drawing_report_downloaded": False,
+        "drawing_notice": ("", ""),
+        "drawing_highlight_id": "",
+        "drawing_highlight_at": 0.0,
         "project_materials": [],
         "project_material_upload_seen": [],
         "smart_command_history": [],
@@ -3594,186 +4086,321 @@ def initialize_state() -> None:
         )
 
 
-def render_document_module(config: LLMConfig) -> None:
-    render_section_header(
-        "Анализ документов и ТЗ",
-        "Проверяет комплектность, риски и неоднозначные требования в проектных материалах.",
+def build_document_pdf(
+    analysis: dict[str, Any],
+    documents: list[dict[str, Any]],
+    truncated: bool = False,
+) -> bytes:
+    bundled_font = Path(__file__).resolve().parent / "fonts" / "DejaVuSans.ttf"
+    regular_font = str(bundled_font)
+    if not bundled_font.is_file():
+        raise RuntimeError("Не найден TTF-шрифт с поддержкой кириллицы.")
+    regular_name = "DocumentAuditRegular"
+    bold_name = "DocumentAuditBold"
+    pdfmetrics.registerFont(TTFont(regular_name, regular_font))
+    pdfmetrics.registerFont(TTFont(bold_name, regular_font))
+
+    buffer = io.BytesIO()
+    pdf = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=16 * mm,
+        rightMargin=16 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+        title="Отчёт об аудите документов",
+        author=APP_NAME,
+    )
+    title_style = ParagraphStyle(
+        "DocTitle",
+        fontName=bold_name,
+        fontSize=16,
+        leading=20,
+        textColor=colors.HexColor("#0F1B33"),
+        spaceAfter=10,
+    )
+    section_style = ParagraphStyle(
+        "DocSection",
+        fontName=bold_name,
+        fontSize=12,
+        leading=15,
+        textColor=colors.HexColor("#1F4FD1"),
+        spaceBefore=8,
+        spaceAfter=5,
+    )
+    body_style = ParagraphStyle(
+        "DocBody",
+        fontName=regular_name,
+        fontSize=9.5,
+        leading=13,
+        textColor=colors.HexColor("#24344D"),
+        spaceAfter=4,
     )
 
-    render_step("Шаг 1", "Загрузка")
-    files = st.file_uploader(
-        "Перетащите файл или выберите",
-        type=["txt", "md", "pdf", "docx"],
-        accept_multiple_files=True,
-        key="document_uploader",
-        help=(
-            "До 20 МБ на файл. PDF должен содержать текстовый слой; "
-            "из DOCX извлекаются абзацы и таблицы."
+    def paragraph(text: Any, style: ParagraphStyle) -> Paragraph:
+        value = xml_escape(str(text if text is not None else "—")).replace("\n", "<br/>")
+        return Paragraph(value, style)
+
+    story: list[Any] = [
+        paragraph("Отчёт об аудите документов", title_style),
+        paragraph(
+            f"Комплектность: {analysis.get('completeness_score', 0)}/100. "
+            f"Файлов: {len(documents)}. Рисков: {len(analysis.get('risks', []))}.",
+            body_style,
         ),
+        paragraph(analysis.get("executive_summary", "Краткий вывод не сформирован."), body_style),
+    ]
+    if truncated:
+        story.append(paragraph("Длинный текст был сокращён перед отправкой модели.", body_style))
+    story.extend(
+        [
+            Spacer(1, 4),
+            paragraph("Файлы", section_style),
+            *[
+                paragraph(
+                    f"{doc.get('name', 'Файл')} — {doc.get('pages', 1)} стр., "
+                    f"{len(doc.get('text', ''))} символов",
+                    body_style,
+                )
+                for doc in documents
+            ],
+            paragraph("Риски", section_style),
+        ]
     )
-    st.caption("до 20 МБ · TXT, MD, PDF, DOCX")
+    risks = analysis.get("risks", [])
+    if not risks:
+        story.append(paragraph("Явных рисков не обнаружено.", body_style))
+    for risk in risks:
+        level = {"high": "Высокий", "medium": "Средний", "low": "Низкий"}.get(
+            str(risk.get("level", "medium")).lower(),
+            "Средний",
+        )
+        story.extend(
+            [
+                paragraph(f"{level} риск · {risk.get('title', 'Риск')}", section_style),
+                paragraph(f"Основание: {risk.get('evidence', '—')}", body_style),
+                paragraph(f"Влияние: {risk.get('impact', '—')}", body_style),
+                paragraph(f"Рекомендация: {risk.get('recommendation', '—')}", body_style),
+            ]
+        )
+    story.append(paragraph("Рекомендации", section_style))
+    for item in analysis.get("recommendations", []) or ["Рекомендации не сформированы."]:
+        story.append(paragraph(f"• {item}", body_style))
+    story.append(paragraph("Вопросы автору", section_style))
+    for item in analysis.get("questions_to_author", []) or ["Вопросы не сформированы."]:
+        story.append(paragraph(f"• {item}", body_style))
+    pdf.build(story)
+    return buffer.getvalue()
 
-    if files:
-        documents, errors = process_uploaded_files(files)
-        if errors:
-            for error in errors:
-                st.error(error)
-        if documents:
-            st.session_state.documents = documents
-            st.session_state.doc_source_files = [doc["name"] for doc in documents]
-            st.session_state.document_text = "\n\n".join(
-                f"=== {doc['name']} ===\n{doc['text']}" for doc in documents
-            )
-            for document in documents:
-                register_project_material(
-                    document["name"],
-                    DOCUMENT_SECTION,
-                    source="Раздел «Документы»",
-                    status="Текст извлечён",
-                )
-            st.success(
-                f"Извлечён текст из {len(documents)} "
-                f"{russian_file_word(len(documents))}."
-            )
-            stat_columns = st.columns(3)
-            total_pages = sum(doc["pages"] for doc in documents)
-            stat_columns[0].metric("Файлов", len(documents))
-            stat_columns[1].metric("Страниц", total_pages)
-            stat_columns[2].metric(
-                "Символов", f"{len(st.session_state.document_text):,}".replace(",", " ")
-            )
-            with st.expander("Предпросмотр извлечённого текста"):
-                selected_name = st.selectbox(
-                    "Файл",
-                    [doc["name"] for doc in documents],
-                    key="preview_document",
-                )
-                selected = next(doc for doc in documents if doc["name"] == selected_name)
-                st.text_area(
-                    "Текст",
-                    value=selected["text"][:12_000],
-                    height=260,
-                    disabled=True,
-                    key=f"preview_{hashlib.md5(selected_name.encode()).hexdigest()}",
-                )
 
+def run_document_analysis(config: LLMConfig, analysis_mode: str) -> None:
     documents = st.session_state.documents
     text = st.session_state.document_text
     if not text:
-        render_empty_state(
-            "upload_file",
-            "Загрузите документ, чтобы проверить комплектность, риски и рекомендации.",
-        )
+        st.toast("Сначала загрузите документ.")
         return
-
-    render_step("Шаг 2", "Параметры")
-    with st.expander("Параметры проверки", expanded=False):
-        analysis_mode = st.radio(
-            "Способ проверки",
-            ["Структурная проверка", "ИИ-аудит"],
-            index=1 if llm_ready(config) else 0,
-            horizontal=True,
-            key="document_analysis_mode",
-        )
-        if not llm_ready(config):
-            st.caption(
-                "ИИ-аудит недоступен без настроенной модели. "
-                "Структурная проверка работает без ключа."
-            )
-
-    with st.container(
-        key="document_check_action",
-        horizontal=True,
-        horizontal_alignment="right",
-    ):
-        run_analysis = st.button(
-            (
-                "Запустить ИИ-аудит"
-                if analysis_mode == "ИИ-аудит"
-                else "Запустить структурную проверку"
-            ),
-            type="primary",
-            width="content",
-            disabled=analysis_mode == "ИИ-аудит" and not llm_ready(config),
-        )
-
-    if run_analysis:
-        if analysis_mode == "Структурная проверка":
-            fallback = heuristic_document_audit(text, documents)
-            st.session_state.doc_analysis = fallback
-            st.toast("Структурная проверка завершена.")
-        else:
-            prompt_text, truncated = trim_document(text)
-            fallback = heuristic_document_audit(text, documents)
-            st.session_state.doc_truncated = truncated
-            with st.spinner("Модель проверяет комплектность, требования и риски…"):
-                try:
-                    raw = call_llm(
-                        document_prompt(prompt_text, st.session_state.doc_source_files),
-                        config,
-                        system_prompt=(
-                            "Ты строгий, но полезный аналитик проектной документации. "
-                            "Не выдумывай факты и всегда возвращай валидный JSON."
-                        ),
-                        max_tokens=config.max_tokens,
-                        json_mode=True,
+    notice_kind = ""
+    notice = ""
+    fallback = heuristic_document_audit(text, documents)
+    if analysis_mode == "Структурная проверка":
+        result = fallback
+    else:
+        prompt_text, truncated = trim_document(text)
+        st.session_state.doc_truncated = truncated
+        with st.spinner("Модель проверяет комплектность, требования и риски…"):
+            try:
+                raw = call_llm(
+                    document_prompt(prompt_text, st.session_state.doc_source_files),
+                    config,
+                    system_prompt=(
+                        "Ты строгий, но полезный аналитик проектной документации. "
+                        "Не выдумывай факты и всегда возвращай валидный JSON."
+                    ),
+                    max_tokens=config.max_tokens,
+                    json_mode=True,
+                )
+                ai_result = parse_json_object(raw)
+                if ai_result is None:
+                    fallback["executive_summary"] = raw[:1200]
+                    result = fallback
+                    notice_kind = "warning"
+                    notice = (
+                        "Модель вернула ответ не в JSON. Показана структурная проверка "
+                        "с кратким ответом модели."
                     )
-                    ai_result = parse_json_object(raw)
-                    if ai_result is None:
-                        st.warning(
-                            "Модель вернула ответ не в JSON. Показана структурная проверка "
-                            "с кратким ответом модели."
-                        )
-                        fallback["executive_summary"] = raw[:1200]
-                        ai_result = fallback
-                    st.session_state.doc_analysis = normalize_document_analysis(
-                        ai_result, fallback
-                    )
-                except LLMError as exc:
-                    st.error(str(exc))
-                    st.session_state.doc_analysis = fallback
+                else:
+                    result = normalize_document_analysis(ai_result, fallback)
+            except LLMError as exc:
+                result = fallback
+                notice_kind = "error"
+                notice = str(exc)
+    st.session_state.doc_analysis = result
+    st.session_state.doc_report_downloaded = False
+    st.session_state.doc_notice = (notice_kind, notice)
+    risks = result.get("risks", [])
+    st.session_state.document_highlight_index = next(
+        (
+            index
+            for index, risk in enumerate(risks)
+            if str(risk.get("level", "")).lower() == "high"
+        ),
+        None,
+    )
+    st.session_state.document_highlight_at = time.time()
+    st.toast("Проверка документа завершена.")
+    st.rerun()
 
-    analysis = st.session_state.doc_analysis
-    if not analysis:
-        return
 
-    score = analysis.get("completeness_score", 0)
+def render_document_result(
+    analysis: dict[str, Any],
+    documents: list[dict[str, Any]],
+    config: LLMConfig,
+) -> None:
+    score = int(analysis.get("completeness_score", 0) or 0)
     risks = analysis.get("risks", [])
     high_risks = sum(
         1 for risk in risks if str(risk.get("level", "")).lower() == "high"
     )
-    metric_cols = st.columns(3)
-    metric_cols[0].metric("Комплектность", f"{score}/100")
-    metric_cols[1].metric("Рисков", len(risks))
-    metric_cols[2].metric("Критичных", high_risks)
-    st.progress(
-        max(0, min(100, int(score))) / 100,
-        text="Полнота проектной документации",
+    st.markdown(
+        f"""
+        <div class="result-line">
+            <span class="score">Оценка {score}/100</span>
+            <span>·</span>
+            <span class="critical">Критичных {high_risks}</span>
+            <span>·</span>
+            <span>Всего {len(risks)}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    st.info(analysis.get("executive_summary", "Краткий вывод не сформирован."))
+    report_md = document_markdown_report(
+        analysis,
+        documents,
+        st.session_state.get("doc_truncated", False),
+    )
+    try:
+        pdf_report: bytes | None = build_document_pdf(
+            analysis,
+            documents,
+            st.session_state.get("doc_truncated", False),
+        )
+    except Exception:
+        pdf_report = None
+    with st.container(
+        key="doc_result_actions",
+        horizontal=True,
+        horizontal_alignment="right",
+        gap="small",
+    ):
+        add_clicked = st.button(
+            "В задачи",
+            icon=":material/add_task:",
+            width="content",
+            key="document_risks_to_tasks",
+            help="Добавить все высокие и средние риски в задачи.",
+        )
+        if pdf_report:
+            st.download_button(
+                "Скачать PDF",
+                data=pdf_report,
+                file_name="document_audit.pdf",
+                mime="application/pdf",
+                width="content",
+                key="download_document_pdf",
+                on_click=mark_report_downloaded,
+                args=("doc_report_downloaded",),
+            )
+        st.download_button(
+            "Скачать MD",
+            data=report_md.encode("utf-8"),
+            file_name="document_audit.md",
+            mime="text/markdown",
+            width="content",
+            key="download_document_md",
+            on_click=mark_report_downloaded,
+            args=("doc_report_downloaded",),
+        )
+        st.download_button(
+            "JSON",
+            data=json.dumps(analysis, ensure_ascii=False, indent=2).encode("utf-8"),
+            file_name="document_audit.json",
+            mime="application/json",
+            width="content",
+            key="download_document_json",
+            on_click=mark_report_downloaded,
+            args=("doc_report_downloaded",),
+        )
+    if add_clicked:
+        added = 0
+        for risk in risks:
+            if str(risk.get("level", "")).lower() not in {"high", "medium"}:
+                continue
+            if add_task(
+                title=f"Устранить риск: {risk.get('title', 'проблема документа')}",
+                owner="Аналитик",
+                module="Документы",
+                priority="Высокий" if risk.get("level") == "high" else "Средний",
+                due_days=4 if risk.get("level") == "high" else 7,
+                source="Аудит документа",
+            ):
+                added += 1
+        st.toast(
+            f"Добавлено {added} {russian_task_word(added)}"
+            if added
+            else "Новые задачи не появились."
+        )
+    notice_kind, notice = st.session_state.get("doc_notice", ("", ""))
+    if notice:
+        (st.warning if notice_kind == "warning" else st.error)(notice)
 
-    detail_tabs = st.tabs(["Риски", "Рекомендации", "Вопросы", "Комплектность"])
-    with detail_tabs[0]:
-        if risks:
-            for risk in risks:
-                risk_card(risk)
-        else:
-            st.success("Явных рисков по заданным правилам не найдено.")
-    with detail_tabs[1]:
+    first_critical = next(
+        (
+            index
+            for index, risk in enumerate(risks)
+            if str(risk.get("level", "")).lower() == "high"
+        ),
+        None,
+    )
+    highlight_index = st.session_state.get("document_highlight_index")
+    highlight_at = float(st.session_state.get("document_highlight_at", 0) or 0)
+    elapsed = time.time() - highlight_at
+    recent_index = highlight_index if elapsed <= 2 else None
+    if highlight_index is not None and elapsed > 2:
+        st.session_state.document_highlight_index = None
+    if risks:
+        level_titles = {"high": "Высокий риск", "medium": "Средний риск", "low": "Низкий риск"}
+        for index, risk in enumerate(risks):
+            level = str(risk.get("level", "medium")).lower()
+            title = str(risk.get("title", "Риск"))
+            with st.expander(
+                f"{level_titles.get(level, 'Риск')} · {title}",
+                expanded=index == first_critical,
+            ):
+                risk_card(risk, recent=index == recent_index)
+    else:
+        st.success("Явных рисков по заданным правилам не найдено.")
+
+    with st.expander("Заключение", expanded=False):
+        st.progress(
+            max(0, min(100, score)) / 100,
+            text="Полнота проектной документации",
+        )
+        st.info(analysis.get("executive_summary", "Краткий вывод не сформирован."))
+    with st.expander("Рекомендации", expanded=False):
         recommendations = analysis.get("recommendations", [])
         if recommendations:
             for recommendation in recommendations:
                 st.markdown(f"- {recommendation}")
         else:
             st.caption("Рекомендации не сформированы.")
-    with detail_tabs[2]:
+    with st.expander("Вопросы", expanded=False):
         questions = analysis.get("questions_to_author", [])
         if questions:
             for question in questions:
                 st.markdown(f"- {question}")
         else:
             st.caption("Дополнительные вопросы не сформированы.")
-    with detail_tabs[3]:
+    with st.expander("Комплектность", expanded=False):
         completeness = analysis.get("completeness", [])
         if completeness:
             missing = [
@@ -3791,19 +4418,15 @@ def render_document_module(config: LLMConfig) -> None:
                     f'<div class="completeness-badges">{badges}</div>',
                     unsafe_allow_html=True,
                 )
-            completeness_df = pd.DataFrame(completeness)
-            rename_map = {
-                "section": "Раздел",
-                "status": "Статус",
-                "comment": "Комментарий",
-            }
-            completeness_df = completeness_df.rename(columns=rename_map)
-            if "Статус" in completeness_df:
-                labels = {
-                    "present": "Найден",
-                    "partial": "Частично",
-                    "missing": "Отсутствует",
+            completeness_df = pd.DataFrame(completeness).rename(
+                columns={
+                    "section": "Раздел",
+                    "status": "Статус",
+                    "comment": "Комментарий",
                 }
+            )
+            if "Статус" in completeness_df:
+                labels = {"present": "Найден", "partial": "Частично", "missing": "Отсутствует"}
                 completeness_df["Статус"] = completeness_df["Статус"].map(
                     lambda value: labels.get(str(value).lower(), value)
                 )
@@ -3811,54 +4434,135 @@ def render_document_module(config: LLMConfig) -> None:
         else:
             st.caption("Карта комплектности не сформирована.")
 
-    report_md = document_markdown_report(
-        analysis,
-        documents,
-        st.session_state.get("doc_truncated", False),
-    )
-    download_col_1, download_col_2, add_tasks_col = st.columns(
-        [0.9, 0.9, 1.2]
-    )
-    download_col_1.download_button(
-        "Скачать MD",
-        data=report_md.encode("utf-8"),
-        file_name="document_audit.md",
-        mime="text/markdown",
-        width="stretch",
-    )
-    download_col_2.download_button(
-        "Скачать JSON",
-        data=json.dumps(analysis, ensure_ascii=False, indent=2).encode("utf-8"),
-        file_name="document_audit.json",
-        mime="application/json",
-        width="stretch",
-    )
-    with add_tasks_col:
-        if st.button(
-            "Добавить в задачи",
-            icon=":material/add_task:",
-            key="document_risks_to_tasks",
-            width="stretch",
-        ):
-            added = 0
-            for risk in risks:
-                if str(risk.get("level", "")).lower() not in {"high", "medium"}:
-                    continue
-                title = f"Устранить риск: {risk.get('title', 'проблема документа')}"
-                if add_task(
-                    title=title,
-                    owner="Аналитик",
-                    module="Документы",
-                    priority="Высокий" if risk.get("level") == "high" else "Средний",
-                    due_days=4 if risk.get("level") == "high" else 7,
-                    source="Аудит документа",
-                ):
-                    added += 1
-            st.toast(
-                f"Добавлено {added} {russian_task_word(added)}"
-                if added
-                else "Новые задачи не появились."
+
+def render_document_module(config: LLMConfig) -> None:
+    if st.session_state.get("document_analysis_mode") not in {
+        "Структурная проверка",
+        "ИИ-аудит",
+    }:
+        st.session_state.document_analysis_mode = (
+            "ИИ-аудит" if llm_ready(config) else "Структурная проверка"
+        )
+    left_col, right_col = st.columns([2, 3], gap="large")
+    with left_col:
+        files = st.file_uploader(
+            "Перетащите файл или выберите",
+            type=["txt", "md", "pdf", "docx"],
+            accept_multiple_files=True,
+            key="document_uploader",
+            help=(
+                "До 20 МБ на файл. PDF должен содержать текстовый слой; "
+                "из DOCX извлекаются абзацы и таблицы."
+            ),
+        )
+        st.caption("до 20 МБ · TXT, MD, PDF, DOCX")
+        if files:
+            signature = hashlib.sha256()
+            for uploaded in files:
+                signature.update(uploaded.name.encode("utf-8"))
+                signature.update(uploaded.getvalue())
+            file_signature = signature.hexdigest()
+            if file_signature != st.session_state.get("doc_upload_signature"):
+                documents, errors = process_uploaded_files(files)
+                st.session_state.doc_upload_signature = file_signature
+                st.session_state.doc_errors = errors
+                if documents:
+                    st.session_state.documents = documents
+                    st.session_state.doc_source_files = [doc["name"] for doc in documents]
+                    st.session_state.document_text = "\n\n".join(
+                        f"=== {doc['name']} ===\n{doc['text']}" for doc in documents
+                    )
+                    for document in documents:
+                        register_project_material(
+                            document["name"],
+                            DOCUMENT_SECTION,
+                            source="Раздел «Документы»",
+                            status="Текст извлечён",
+                        )
+                    st.session_state.doc_analysis = None
+                    st.session_state.doc_report_downloaded = False
+                    st.session_state.doc_notice = ("", "")
+                    st.toast(
+                        f"Извлечён текст из {len(documents)} "
+                        f"{russian_file_word(len(documents))}."
+                    )
+                    st.rerun()
+        for error in st.session_state.get("doc_errors", []):
+            st.error(error)
+
+        documents = st.session_state.documents
+        text = st.session_state.document_text
+        if documents:
+            names = " · ".join(html.escape(doc["name"]) for doc in documents)
+            total_pages = sum(doc.get("pages", 1) for doc in documents)
+            st.markdown(f'<div class="file-list">{names}</div>', unsafe_allow_html=True)
+            st.caption(
+                f"Файлов: {len(documents)} · страниц: {total_pages} · "
+                f"символов: {len(text):,}".replace(",", " ")
             )
+            with st.expander("Предпросмотр", expanded=False):
+                selected_name = st.selectbox(
+                    "Файл",
+                    [doc["name"] for doc in documents],
+                    key="preview_document",
+                )
+                selected = next(doc for doc in documents if doc["name"] == selected_name)
+                st.text_area(
+                    "Текст",
+                    value=selected["text"][:12_000],
+                    height=220,
+                    disabled=True,
+                    key=f"preview_{hashlib.md5(selected_name.encode()).hexdigest()}",
+                )
+        else:
+            st.caption("Файл не выбран.")
+
+        with st.container(
+            key="doc_left_actions",
+            horizontal=True,
+            horizontal_alignment="right",
+            gap="small",
+        ):
+            with st.popover(
+                "⚙",
+                width="content",
+                help="Параметры проверки документов.",
+            ):
+                analysis_mode = st.radio(
+                    "Способ проверки",
+                    ["Структурная проверка", "ИИ-аудит"],
+                    key="document_analysis_mode",
+                    help=(
+                        "Структурная проверка работает без модели. "
+                        "ИИ-аудит использует настроенного провайдера."
+                    ),
+                )
+                if not llm_ready(config):
+                    st.caption("Для ИИ-аудита настройте модель.")
+            run_analysis = st.button(
+                "Проверить",
+                type="primary",
+                width="content",
+                key="document_run_button",
+                disabled=not text
+                or (
+                    analysis_mode == "ИИ-аудит"
+                    and not llm_ready(config)
+                ),
+                help="Запустить проверку выбранного документа.",
+            )
+        if run_analysis:
+            run_document_analysis(config, analysis_mode)
+
+    with right_col:
+        analysis = st.session_state.doc_analysis
+        if not analysis:
+            render_empty_state(
+                "upload_file",
+                "Загрузите документ слева и нажмите «Проверить».",
+            )
+        else:
+            render_document_result(analysis, documents, config)
 
 
 MENTOR_CRITERIA = {
@@ -4082,7 +4786,7 @@ def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
     st.info(
         "Сейчас в форме заполнен демонстрационный проект **ProjectPilot AI**. "
         "Это не результаты ваших документов и не оценка университета. Замените поля "
-        "данными своего проекта и нажмите «Оценить проект»."
+        "данными своего проекта и нажмите «Оценить»."
     )
     profile = st.session_state.project_profile
 
@@ -4160,9 +4864,9 @@ def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
                 width="stretch",
             )
         submitted = st.form_submit_button(
-            "Получить оценку проекта",
+            "Оценить",
             type="primary",
-            width="stretch",
+            width="content",
         )
 
     if submitted:
@@ -4216,7 +4920,7 @@ def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
 
     result = st.session_state.mentor_result
     if not result:
-        st.info("Заполните форму и нажмите «Получить оценку проекта».")
+        st.info("Заполните форму и нажмите «Оценить».")
         return
 
     if st.session_state.mentor_error:
@@ -4282,27 +4986,33 @@ def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
     if result.get("experiment"):
         st.info(f"Проверочный эксперимент: {result['experiment']}")
 
-    if st.button(
-        "Добавить следующие шаги в CRM",
-        width="stretch",
-        key="mentor_to_crm",
+    with st.container(
+        key="mentor_actions",
+        horizontal=True,
+        horizontal_alignment="right",
     ):
-        added = 0
-        for item in result.get("next_steps", []):
-            if add_task(
-                title=str(item),
-                owner="Руководитель",
-                module="ИИ-помощник",
-                priority="Высокий",
-                due_days=5,
-                source="Оценка проекта",
-            ):
-                added += 1
-        st.toast(
-            f"Добавлено {added} {russian_task_word(added)}"
-            if added
-            else "Новые задачи не появились."
-        )
+        if st.button(
+            "В задачи",
+            width="content",
+            key="mentor_to_crm",
+            help="Добавить следующие шаги оценки в задачи.",
+        ):
+            added = 0
+            for item in result.get("next_steps", []):
+                if add_task(
+                    title=str(item),
+                    owner="Руководитель",
+                    module="ИИ-помощник",
+                    priority="Высокий",
+                    due_days=5,
+                    source="Оценка проекта",
+                ):
+                    added += 1
+            st.toast(
+                f"Добавлено {added} {russian_task_word(added)}"
+                if added
+                else "Новые задачи не появились."
+            )
 
 
 RU_STOPWORDS = {
@@ -4500,6 +5210,309 @@ def student_prompt(question: str, sources: list[dict[str, Any]]) -> str:
 """.strip()
 
 
+ASSISTANT_PROMPT_SUGGESTIONS = {
+    "Паспорт": "Что входит в паспорт команды?",
+    "Ошибки": "Какие ошибки нашёл проект?",
+    "Дальше": "Что нужно сделать дальше?",
+    "Защита": "Как подготовить защиту?",
+    "Файлы": "Какие файлы можно загрузить?",
+}
+
+
+def apply_assistant_suggestion() -> None:
+    selected = st.session_state.get("assistant_prompt_pill")
+    if selected:
+        st.session_state.student_question = ASSISTANT_PROMPT_SUGGESTIONS.get(
+            selected, selected
+        )
+
+
+def render_knowledge_sources_panel() -> None:
+    with st.container(key="assistant_sources_panel", border=True):
+        st.markdown("**Источники**")
+        documents = st.session_state.knowledge_docs
+        custom_count = sum(1 for document in documents if not document.get("builtin"))
+        st.caption(f"Всего: {len(documents)} · своих: {custom_count}")
+        for document in documents[:8]:
+            badge = "встроенный" if document.get("builtin") else "свой"
+            st.markdown(
+                f'<div class="assistant-source-row">'
+                f'<span>{html.escape(str(document.get("title", "Источник")))}</span>'
+                f'<small>{badge}</small></div>',
+                unsafe_allow_html=True,
+            )
+        if len(documents) > 8:
+            st.caption(f"Ещё источников: {len(documents) - 8}")
+        with st.popover(
+            "Добавить",
+            icon=":material/add:",
+            width="content",
+            help="Добавить файл, заметку или управлять источниками.",
+        ):
+            source_action = st.radio(
+                "Действие",
+                ["Файл", "Заметка", "Управление"],
+                key="knowledge_source_action",
+                label_visibility="collapsed",
+            )
+            if source_action == "Файл":
+                kb_files = st.file_uploader(
+                    "Перетащите файл или выберите",
+                    type=["txt", "md", "pdf", "docx"],
+                    accept_multiple_files=True,
+                    key="kb_uploader",
+                )
+                st.caption("до 20 МБ · TXT, MD, PDF, DOCX")
+                if st.button("Добавить", width="content", key="kb_add_files"):
+                    parsed_documents, errors = process_uploaded_files(kb_files)
+                    for error in errors:
+                        st.error(error)
+                    added = 0
+                    for document in parsed_documents:
+                        digest = hashlib.sha256(
+                            document["text"].encode("utf-8")
+                        ).hexdigest()
+                        if any(
+                            item.get("hash") == digest
+                            for item in st.session_state.knowledge_docs
+                        ):
+                            continue
+                        st.session_state.knowledge_docs.append(
+                            {
+                                "id": f"upload-{digest[:10]}",
+                                "hash": digest,
+                                "title": document["name"],
+                                "tags": "загруженный источник регламент расписание",
+                                "content": document["text"],
+                                "extension": file_extension(document["name"]),
+                                "builtin": False,
+                            }
+                        )
+                        register_project_material(
+                            document["name"],
+                            KNOWLEDGE_CATEGORY,
+                            source="Раздел «База знаний»",
+                            status="Добавлен в базу",
+                        )
+                        added += 1
+                    st.toast(
+                        f"Добавлено источников: {added}"
+                        if added
+                        else "Дубликатов не добавлено."
+                    )
+            elif source_action == "Заметка":
+                note_title = st.text_input("Название", key="kb_note_title")
+                note_tags = st.text_input(
+                    "Теги",
+                    value="регламент",
+                    key="kb_note_tags",
+                )
+                note_text = st.text_area("Текст", height=120, key="kb_note_text")
+                if st.button("Сохранить", width="content", key="kb_save_note"):
+                    if not note_title.strip() or not note_text.strip():
+                        st.error("Укажите название и текст.")
+                    else:
+                        digest = hashlib.sha256(
+                            note_text.encode("utf-8")
+                        ).hexdigest()[:10]
+                        note_title_value = note_title.strip()
+                        st.session_state.knowledge_docs.append(
+                            {
+                                "id": f"note-{digest}",
+                                "title": note_title_value,
+                                "tags": note_tags.strip(),
+                                "content": note_text.strip(),
+                                "extension": "md",
+                                "builtin": False,
+                            }
+                        )
+                        register_project_material(
+                            note_title_value,
+                            KNOWLEDGE_CATEGORY,
+                            source="Заметка базы знаний",
+                            status="Сохранён в базе",
+                        )
+                        st.toast("Заметка добавлена.")
+            else:
+                for document in st.session_state.knowledge_docs:
+                    if not document.get("builtin"):
+                        st.markdown(f"- {document['title']}")
+                if st.button("Удалить", width="content", key="kb_delete_custom"):
+                    st.session_state.knowledge_docs = [
+                        document
+                        for document in st.session_state.knowledge_docs
+                        if document.get("builtin")
+                    ]
+                    st.toast("Пользовательские материалы удалены.")
+                    st.rerun()
+
+
+def render_embedded_student_chat(config: LLMConfig) -> None:
+    header_col, clear_col = st.columns(
+        [5, 1],
+        gap="small",
+        vertical_alignment="center",
+    )
+    header_col.markdown("**Чат**")
+    if clear_col.button(
+        "Очистить",
+        width="content",
+        key="assistant_clear_chat",
+        help="Очистить историю текущего диалога.",
+    ):
+        st.session_state.chat_messages = [
+            {
+                "role": "assistant",
+                "content": "Диалог очищен. Задайте новый вопрос по базе знаний.",
+                "sources": [],
+            }
+        ]
+        st.toast("Чат очищен.")
+        st.rerun()
+
+    for message_index, message in enumerate(st.session_state.chat_messages):
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if message.get("sources"):
+                tags = "".join(
+                    f'<span class="source-tag">{html.escape(source)}</span>'
+                    for source in message["sources"]
+                )
+                st.markdown(tags, unsafe_allow_html=True)
+            if (
+                message["role"] == "assistant"
+                and len(message.get("content", "")) >= 80
+            ):
+                message_digest = hashlib.sha1(
+                    message.get("content", "").encode("utf-8")
+                ).hexdigest()[:8]
+                if st.button(
+                    "Сохранить",
+                    key=f"save_answer_{message_index}_{message_digest}",
+                    width="content",
+                    help="Сохранить ответ как источник проекта.",
+                ):
+                    if save_answer_as_note(str(message.get("content", ""))):
+                        st.toast("Ответ сохранён как источник.")
+                        st.rerun()
+                    else:
+                        st.toast("Этот ответ уже сохранён.")
+
+    with st.container(
+        key="assistant_input_actions",
+        horizontal=True,
+        horizontal_alignment="right",
+        gap="small",
+    ):
+        ask = st.button(
+            "Найти",
+            type="primary",
+            width="content",
+            key="assistant_ask_button",
+            help="Найти ответ в источниках.",
+        )
+        make_summary = st.button(
+            "Конспект",
+            width="content",
+            key="assistant_summary_button",
+            disabled=not st.session_state.knowledge_docs,
+        )
+        extract_terms = st.button(
+            "Термины",
+            width="content",
+            key="assistant_terms_button",
+            disabled=not st.session_state.knowledge_docs,
+        )
+    st.pills(
+        "Подсказки",
+        options=list(ASSISTANT_PROMPT_SUGGESTIONS),
+        selection_mode="single",
+        key="assistant_prompt_pill",
+        on_change=apply_assistant_suggestion,
+        label_visibility="collapsed",
+        wrap=True,
+    )
+    question = st.text_area(
+        "Вопрос",
+        placeholder="Задайте вопрос по источникам проекта…",
+        height=84,
+        key="student_question",
+        label_visibility="collapsed",
+        help="Ответ строится только по выбранной базе знаний.",
+    )
+
+    effective_question = question.strip()
+    if make_summary:
+        effective_question = (
+            question.strip()
+            or "Составь краткий конспект загруженных материалов, выдели основные "
+            "тезисы и практические выводы."
+        )
+    elif extract_terms:
+        effective_question = (
+            question.strip()
+            or "Выдели ключевые термины из загруженных материалов и кратко объясни "
+            "каждый простым языком."
+        )
+    if ask and not effective_question:
+        st.toast("Введите вопрос.")
+        return
+    if not (ask or make_summary or extract_terms) or not effective_question:
+        return
+
+    st.session_state.chat_messages.append(
+        {"role": "user", "content": effective_question, "sources": []}
+    )
+    sources = retrieve_knowledge(effective_question)
+    source_titles = knowledge_source_labels(sources, effective_question)
+    if not llm_ready(config):
+        if sources:
+            excerpts = "\n\n".join(
+                f"**{document['title']}**\n\n{document['content'][:900]}"
+                for document in sources[:2]
+            )
+            answer = (
+                "Модель не настроена, поэтому показываю релевантные фрагменты "
+                f"из базы знаний:\n\n{excerpts}"
+            )
+        else:
+            answer = (
+                "В базе знаний нет подходящего фрагмента. Добавьте актуальный "
+                "регламент, расписание или инструкцию."
+            )
+    else:
+        with st.spinner("Ищу ответ в источниках…"):
+            try:
+                answer = call_llm(
+                    student_prompt(effective_question, sources),
+                    config,
+                    system_prompt=(
+                        "Ты студенческий ассистент. Никогда не выдумывай официальные "
+                        "правила, даты и имена. Опирайся только на переданный контекст."
+                    ),
+                )
+            except LLMError as exc:
+                if sources:
+                    excerpts = "\n\n".join(
+                        f"**{document['title']}**\n\n{document['content'][:900]}"
+                        for document in sources[:2]
+                    )
+                    answer = (
+                        f"Модель недоступна: {exc}\n\n"
+                        f"Показываю найденные фрагменты:\n\n{excerpts}"
+                    )
+                else:
+                    answer = (
+                        f"Модель недоступна: {exc}\n\n"
+                        "Подходящих источников также не найдено."
+                    )
+    st.session_state.chat_messages.append(
+        {"role": "assistant", "content": answer, "sources": source_titles}
+    )
+    st.toast("Ответ готов.")
+    st.rerun()
+
+
 def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
     if show_header:
         render_section_header(
@@ -4538,7 +5551,7 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                 key="kb_uploader",
             )
             st.caption("до 20 МБ · TXT, MD, PDF, DOCX")
-            if st.button("Добавить в базу", width="stretch"):
+            if st.button("Добавить", width="content"):
                 documents, errors = process_uploaded_files(kb_files)
                 for error in errors:
                     st.error(error)
@@ -4575,7 +5588,7 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                 key="kb_note_tags",
             )
             note_text = st.text_area("Текст", height=120, key="kb_note_text")
-            if st.button("Сохранить заметку", width="stretch"):
+            if st.button("Сохранить", width="content"):
                 if not note_title.strip() or not note_text.strip():
                     st.error("Укажите название и текст заметки.")
                 else:
@@ -4603,7 +5616,7 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
             for document in st.session_state.knowledge_docs:
                 badge = "встроенный" if document.get("builtin") else "пользовательский"
                 st.markdown(f"- **{document['title']}** · {badge}")
-            if st.button("Удалить добавленные материалы", width="stretch"):
+            if st.button("Удалить", width="content"):
                 st.session_state.knowledge_docs = [
                     document
                     for document in st.session_state.knowledge_docs
@@ -4614,20 +5627,20 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
     ask_column, summary_column, terms_column = st.columns(3, gap="small")
     with ask_column:
         ask = st.button(
-            "Найти ответ",
+            "Найти",
             type="primary",
-            width="stretch",
+            width="content",
         )
     with summary_column:
         make_summary = st.button(
-            "Сделать конспект",
-            width="stretch",
+            "Конспект",
+            width="content",
             disabled=not st.session_state.knowledge_docs,
         )
     with terms_column:
         extract_terms = st.button(
-            "Ключевые термины",
-            width="stretch",
+            "Термины",
+            width="content",
             disabled=not st.session_state.knowledge_docs,
         )
     if not question.strip():
@@ -4707,7 +5720,7 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
 
     header_col, clear_col = st.columns([3, 1])
     header_col.markdown("### Диалог")
-    if clear_col.button("Очистить чат", width="stretch"):
+    if clear_col.button("Очистить", width="content"):
         st.session_state.chat_messages = [
             {
                 "role": "assistant",
@@ -4731,9 +5744,10 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                     message.get("content", "").encode("utf-8")
                 ).hexdigest()[:8]
                 if st.button(
-                    "Сохранить ответ в проекте",
+                    "Сохранить",
                     key=f"save_answer_{message_index}_{message_digest}",
                     width="content",
+                    help="Сохранить ответ как источник проекта.",
                 ):
                     if save_answer_as_note(str(message.get("content", ""))):
                         st.toast("Ответ сохранён как источник проекта.")
@@ -4795,9 +5809,9 @@ def render_assistant_task_closer() -> None:
     )
     with st.form("assistant_close_task_form"):
         submitted = st.form_submit_button(
-            "Отметить задачу выполненной",
+            "Завершить",
             type="primary",
-            width="stretch",
+            width="content",
             disabled=not confirmed,
         )
     if submitted:
@@ -4985,28 +5999,29 @@ def render_project_structure() -> None:
 
 def render_smart_commands(config: LLMConfig) -> None:
     st.markdown("### Smart Commands")
-    st.caption(
-        "Управляйте задачами обычным текстом. Перед изменением срока, приоритета "
-        "или разбиением задачи платформа попросит подтверждение."
-    )
-    st.markdown(
-        "Примеры: «Что мне нужно сделать сегодня?», «Составь план на неделю», "
-        "«Создай задачу: проверить ТЗ, срок завтра, приоритет высокий», "
-        "«Перенеси T-001 на пятницу», «Разбей T-002 на подзадачи: собрать данные; "
-        "проверить результат», «Покажи ошибки проекта», «Изучи документ»."
-    )
     command = st.text_area(
         "Команда",
         placeholder="Напишите, что нужно сделать с проектом или задачами",
         height=90,
         key="smart_command_input",
+        help=(
+            "Примеры: «Что мне нужно сделать сегодня?», «Составь план на неделю», "
+            "«Создай задачу: проверить ТЗ, срок завтра, приоритет высокий», "
+            "«Перенеси T-001 на пятницу», «Покажи ошибки проекта»."
+        ),
     )
-    submitted = st.button(
-        "Выполнить команду",
-        type="primary",
-        width="content",
-        key="run_smart_command",
-    )
+    with st.container(
+        key="smart_command_actions",
+        horizontal=True,
+        horizontal_alignment="right",
+    ):
+        submitted = st.button(
+            "Выполнить",
+            type="primary",
+            width="content",
+            key="run_smart_command",
+            help="Выполнить текстовую команду.",
+        )
     if submitted:
         st.session_state.smart_command_pending = None
         st.session_state.smart_command_last_result = ""
@@ -5043,12 +6058,15 @@ def render_smart_commands(config: LLMConfig) -> None:
     pending = st.session_state.smart_command_pending
     if pending:
         st.warning(pending.get("preview", "Подтвердить команду?"))
-        confirm_col, cancel_col = st.columns(2)
-        with confirm_col:
+        with st.container(
+            key="smart_confirm_actions",
+            horizontal=True,
+            horizontal_alignment="right",
+            gap="small",
+        ):
             if st.button(
                 "Подтвердить",
-                type="primary",
-                width="stretch",
+                width="content",
                 key="confirm_smart_command",
             ):
                 result, changed = execute_smart_command(pending, config)
@@ -5063,15 +6081,16 @@ def render_smart_commands(config: LLMConfig) -> None:
                     },
                 )
                 st.session_state.smart_command_pending = None
+                st.toast("Команда выполнена.")
                 st.rerun()
-        with cancel_col:
             if st.button(
-                "Отменить команду",
-                width="stretch",
+                "Отменить",
+                width="content",
                 key="cancel_smart_command",
             ):
                 st.session_state.smart_command_pending = None
                 st.session_state.smart_command_last_result = ""
+                st.toast("Команда отменена.")
                 st.rerun()
 
     if st.session_state.smart_command_last_result:
@@ -5080,14 +6099,16 @@ def render_smart_commands(config: LLMConfig) -> None:
     undo = st.session_state.smart_command_undo
     if undo:
         if st.button(
-            f"Отменить последнее изменение: {undo.get('label', 'команда')}",
+            "Отменить",
             width="content",
             key="undo_smart_command",
+            help=f"Отменить последнее изменение: {undo.get('label', 'команда')}.",
         ):
             st.session_state.tasks = copy.deepcopy(undo.get("tasks", []))
             st.session_state.task_counter = int(undo.get("task_counter", 6))
             st.session_state.smart_command_undo = None
             st.session_state.smart_command_last_result = "Последнее изменение отменено."
+            st.toast("Изменение отменено.")
             st.rerun()
 
     with st.expander("История команд", expanded=False):
@@ -5107,10 +6128,6 @@ def render_smart_commands(config: LLMConfig) -> None:
 
 
 def render_ai_assistant_module(config: LLMConfig) -> None:
-    render_section_header(
-        "ИИ-помощник",
-        "Задайте вопрос по источникам, оцените проект или завершите задачу.",
-    )
     default_mode = "База знаний"
     assistant_options = [
         "База знаний",
@@ -5120,27 +6137,31 @@ def render_ai_assistant_module(config: LLMConfig) -> None:
     ]
     if st.session_state.get("ai_assistant_mode") not in assistant_options:
         st.session_state.ai_assistant_mode = default_mode
-    assistant_mode = st.segmented_control(
-        "Действие помощника",
-        options=assistant_options,
-        selection_mode="single",
-        key="ai_assistant_mode",
-        format_func=lambda value: {
-            "База знаний": f":material/menu_book: {value}",
-            "Оценка проекта": f":material/explore: {value}",
-            "Завершение задачи": f":material/task_alt: {value}",
-            "Smart Commands": f":material/terminal: {value}",
-        }[value],
-    ) or default_mode
-
-    if assistant_mode == "Оценка проекта":
-        render_mentor_module(config, show_header=False)
-    elif assistant_mode == "Завершение задачи":
-        render_assistant_task_closer()
-    elif assistant_mode == "Smart Commands":
-        render_smart_commands(config)
-    else:
-        render_student_module(config, show_header=False)
+    left_col, right_col = st.columns([7, 3], gap="large")
+    with left_col:
+        assistant_mode = st.segmented_control(
+            "Режим помощника",
+            options=assistant_options,
+            selection_mode="single",
+            key="ai_assistant_mode",
+            width="content",
+            format_func=lambda value: {
+                "База знаний": f":material/menu_book: {value}",
+                "Оценка проекта": f":material/explore: {value}",
+                "Завершение задачи": f":material/task_alt: {value}",
+                "Smart Commands": f":material/terminal: {value}",
+            }[value],
+        ) or default_mode
+        if assistant_mode == "Оценка проекта":
+            render_mentor_module(config, show_header=False)
+        elif assistant_mode == "Завершение задачи":
+            render_assistant_task_closer()
+        elif assistant_mode == "Smart Commands":
+            render_smart_commands(config)
+        else:
+            render_embedded_student_chat(config)
+    with right_col:
+        render_knowledge_sources_panel()
 
 
 def task_dataframe(tasks: list[dict[str, Any]]) -> pd.DataFrame:
@@ -5286,6 +6307,8 @@ def render_kanban(tasks: list[dict[str, Any]]) -> None:
     move_event = PROJECTPILOT_KANBAN(
         tasks=payload,
         statuses=TASK_STATUSES,
+        highlight_id=st.session_state.get("task_highlight_id", ""),
+        highlight_nonce=st.session_state.get("task_highlight_nonce", 0),
         default=None,
         key="kanban_drag_component",
     )
@@ -5359,7 +6382,18 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
             "Источник": st.column_config.TextColumn("Источник"),
         },
     )
-    if st.button("Сохранить изменения в таблице", width="stretch"):
+    with st.container(
+        key="task_table_actions",
+        horizontal=True,
+        horizontal_alignment="right",
+    ):
+        save_table = st.button(
+            "Сохранить",
+            width="content",
+            key="save_task_table",
+            help="Сохранить изменения таблицы задач.",
+        )
+    if save_table:
         existing = {task["id"]: task for task in tasks}
         updated_tasks: list[dict[str, Any]] = []
         counter = st.session_state.task_counter
@@ -5428,9 +6462,8 @@ def render_new_task_dialog() -> None:
             step=0.5,
         )
         submitted = st.form_submit_button(
-            "Добавить задачу",
-            type="primary",
-            width="stretch",
+            "Добавить",
+            width="content",
         )
 
     if submitted:
@@ -5454,61 +6487,61 @@ def render_new_task_dialog() -> None:
 
 def render_crm_module() -> None:
     tasks = st.session_state.tasks
+    readiness, _, _ = readiness_metrics(tasks)
+    urgency = urgency_counts(tasks)
+    urgent_total = urgency["overdue"] + urgency["today"] + urgency["urgent"]
 
     with st.container(key="task_header"):
-        heading_column, create_column, view_column = st.columns(
-            [4.1, 1.15, 2.75],
+        counters_column, actions_column = st.columns(
+            [6.5, 3.5],
             gap="small",
             vertical_alignment="center",
         )
-        with heading_column:
-            render_section_header(
-                "Задачи",
-                "Собирает работу из проверок и рекомендаций в единый план проекта.",
+        with counters_column:
+            st.markdown(
+                f"""
+                <div class="task-count-chips">
+                    <span class="task-count-chip">Всего · {len(tasks)}</span>
+                    <span class="task-count-chip urgent">Срочно · {urgent_total}</span>
+                    <span class="task-count-chip overdue">Просрочено · {urgency['overdue']}</span>
+                    <span class="task-count-chip done">Готово · {urgency['done']}</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
-        with create_column:
-            create_task = st.button(
-                "Задача",
-                icon=":material/add:",
-                type="primary",
-                width="stretch",
-                key="open_new_task_dialog",
-            )
-        with view_column:
-            view = st.segmented_control(
-                "Представление",
-                ["Канбан", "Таблица"],
-                selection_mode="single",
-                default="Канбан",
-                key="crm_view",
-                label_visibility="collapsed",
-                width="stretch",
-                wrap=False,
-                format_func=lambda value: (
-                    f":material/view_kanban: {value}"
-                    if value == "Канбан"
-                    else f":material/table_rows: {value}"
-                ),
-            ) or "Канбан"
+        with actions_column:
+            with st.container(
+                key="task_header_actions",
+                horizontal=True,
+                horizontal_alignment="right",
+                gap="small",
+            ):
+                create_task = st.button(
+                    "Задача",
+                    icon=":material/add:",
+                    type="primary",
+                    width="content",
+                    key="open_new_task_dialog",
+                )
+                view = st.segmented_control(
+                    "Представление",
+                    ["Канбан", "Таблица"],
+                    selection_mode="single",
+                    default="Канбан",
+                    key="crm_view",
+                    label_visibility="collapsed",
+                    width="content",
+                    wrap=False,
+                    format_func=lambda value: (
+                        f":material/view_kanban: {value}"
+                        if value == "Канбан"
+                        else f":material/table_rows: {value}"
+                    ),
+                ) or "Канбан"
 
     if create_task:
         render_new_task_dialog()
 
-    readiness, _, _ = readiness_metrics(tasks)
-    urgency = urgency_counts(tasks)
-    st.markdown(
-        f"""
-        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin:0.15rem 0 0.9rem;">
-            <span class="task-urgency overdue">Просрочено · {urgency['overdue']}</span>
-            <span class="task-urgency today">Сегодня · {urgency['today']}</span>
-            <span class="task-urgency urgent">1–3 дня · {urgency['urgent']}</span>
-            <span class="task-urgency soon">4–7 дней · {urgency['soon']}</span>
-            <span class="task-urgency planned">Позже · {urgency['planned']}</span>
-            <span class="task-urgency done">Готово · {urgency['done']}</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
     st.progress(readiness / 100, text="Взвешенный прогресс проекта")
 
     if view == "Канбан":
@@ -6483,13 +7516,14 @@ def build_drawing_pdf(
     document.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
     return buffer.getvalue()
 
-def render_drawing_card(finding: dict[str, Any]) -> None:
+def render_drawing_card(finding: dict[str, Any], recent: bool = False) -> None:
     severity = finding.get("severity", "warning")
     label, color = DRAWING_SEVERITIES.get(severity, DRAWING_SEVERITIES["warning"])
     location = format_bbox(finding.get("bbox"))
+    recent_class = " recent" if recent else ""
     st.markdown(
         f"""
-        <div class="drawing-card {html.escape(severity)}">
+        <div class="drawing-card {html.escape(severity)}{recent_class}">
             <div class="mini-kicker" style="color:{color}">
                 {html.escape(label)} · {html.escape(finding.get("id", ""))}
             </div>
@@ -6539,332 +7573,134 @@ def drawing_crm_priority(severity: str, selected_priority: str) -> str:
     return "Высокий" if severity == "error" else "Средний"
 
 
-def render_drawing_module(config: LLMConfig) -> None:
-    render_section_header(
-        "Проверка архитектурного чертежа",
-        "Находит замечания на плане и показывает их поверх исходного изображения.",
-    )
-    norms_are_demo = (
-        st.session_state.get("drawing_norms_text", DEFAULT_DRAWING_NORMS).strip()
-        == DEFAULT_DRAWING_NORMS.strip()
-    )
-    if norms_are_demo and DEFAULT_DRAWING_NORMS_DEMO:
-        st.markdown(
-            '<div class="demo-note">'
-            f'<span class="demo-badge">{html.escape(DEFAULT_DRAWING_NORMS_BADGE)}</span>'
-            "Перед защитой замените их актуальными официальными пунктами."
-            "</div>",
-            unsafe_allow_html=True,
-        )
-    render_step("Шаг 1", "Загрузка чертежа")
-    uploaded = st.file_uploader(
-        "Перетащите файл или выберите",
-        type=["png", "jpg", "jpeg", "pdf"],
-        key="drawing_uploader",
-        help="PNG, JPG или PDF. Выбранная страница PDF растрируется через PyMuPDF.",
-    )
-    st.caption("до 20 МБ · PNG, JPG, PDF")
-    if uploaded is None:
-        render_empty_state(
-            "architecture",
-            "Загрузите один лист планировки, чтобы проверить замечания по нормам.",
-        )
-        return
-
-    file_bytes = uploaded.getvalue()
-    try:
-        pages = drawing_page_count(file_bytes, uploaded.name)
-    except Exception as exc:
-        st.error(f"Не удалось прочитать файл: {exc}")
-        return
-    page_index = 0
-    if pages > 1:
-        page_index = st.selectbox(
-            "Страница PDF",
-            list(range(pages)),
-            format_func=lambda value: f"Страница {value + 1}",
-            key=f"drawing_page_{hashlib.sha256(file_bytes[:2048]).hexdigest()[:8]}",
-        )
-
-    source_hash = hashlib.sha256(
-        file_bytes + f":{uploaded.name}:{page_index}".encode("utf-8")
-    ).hexdigest()
-    if source_hash != st.session_state.drawing_source_hash:
-        st.session_state.drawing_source_hash = source_hash
-        st.session_state.drawing_source_name = uploaded.name
-        st.session_state.drawing_analysis = None
-        st.session_state.drawing_overlay_bytes = None
-
-    try:
-        drawing = extract_drawing_page(file_bytes, uploaded.name, page_index)
-    except Exception as exc:
-        st.error(str(exc))
-        return
-    register_project_material(
-        uploaded.name,
-        DRAWING_SECTION,
-        source="Раздел «Чертежи»",
-        status=f"Страница {page_index + 1} подготовлена",
-    )
-    image = Image.open(io.BytesIO(drawing["png_bytes"])).convert("RGB")
-
-    st.image(
-        image,
-        caption=(
-            f"{uploaded.name} · {drawing['width']}×{drawing['height']} px · "
-            f"{drawing['extraction_mode']}"
-        ),
-        width="stretch",
-    )
-    if drawing["width"] > drawing["height"] * 1.25:
-        st.caption(
-            "Если на листе несколько планов, загрузите каждый этаж отдельным "
-            "изображением — это заметно повышает точность."
-        )
-
-    render_step("Шаг 2", "Параметры")
-    with st.expander("Параметры проверки", expanded=False):
-        check_type_label = st.selectbox(
-            "Тип проверки",
-            list(DRAWING_CHECK_TYPES.values()),
-            index=3,
-            key="drawing_check_type",
-        )
-        check_type = next(
-            key for key, label in DRAWING_CHECK_TYPES.items() if label == check_type_label
-        )
-        context = st.text_area(
-            "Контекст чертежа",
-            placeholder=(
-                "Например: общественное здание, план 1-го этажа, "
-                "требуется проверить эвакуацию."
-            ),
-            key="drawing_context",
-            height=95,
-        )
-        scale_confirmed = st.checkbox(
-            "На чертеже указан масштаб или единицы измерения",
-            key="drawing_scale_confirmed",
-        )
-        st.caption(
-            "Формат: ДОКУМЕНТ | ПУНКТ | ТРЕБОВАНИЕ | ТИПЫ ЧЕРЕЗ ЗАПЯТУЮ."
-        )
-        if st.button("Вернуть демонстрационную базу", key="reset_drawing_norms"):
-            st.session_state.drawing_norms_text = DEFAULT_DRAWING_NORMS
-            st.rerun()
-        st.text_area(
-            "Нормативные выписки",
-            key="drawing_norms_text",
-            height=160,
-            label_visibility="collapsed",
-        )
-
-    if not llm_ready(config):
-        st.warning("Для vision-проверки настройте Ollama или облачный API.")
-    elif config.mode == "local":
-        st.caption(
-            "Для Ollama требуется vision-модель, например `qwen2.5vl:3b` или `llava`."
-        )
-    with st.container(
-        key="drawing_check_action",
-        horizontal=True,
-        horizontal_alignment="right",
-    ):
-        run_check = st.button(
-            "Проверить чертёж",
-            type="primary",
-            width="content",
-            disabled=not llm_ready(config),
-        )
-
-    norms = parse_drawing_norms(st.session_state.drawing_norms_text)
+def run_drawing_check(
+    config: LLMConfig,
+    image: Image.Image,
+    drawing: dict[str, Any],
+    uploaded_name: str,
+    page_index: int,
+    check_type: str,
+    context: str,
+    scale_confirmed: bool,
+    norms: list[dict[str, Any]],
+) -> None:
     if not norms:
-        st.warning("В нормативной базе нет валидных строк формата DOC | CLAUSE | REQUIREMENT.")
-
-    if run_check:
-        if not norms:
-            st.error("Добавьте хотя бы один нормативный пункт.")
-        else:
-            vision_bytes, mime_type = prepare_drawing_for_vision(image)
-            with st.spinner("Vision-модель изучает геометрию, подписи и нормативные признаки…"):
-                try:
-                    raw = call_vision_llm(
-                        drawing_prompt(
-                            check_type,
-                            context,
-                            scale_confirmed,
-                            drawing["width"],
-                            drawing["height"],
-                            norms,
-                        ),
-                        vision_bytes,
-                        mime_type,
-                        config,
-                        system_prompt=(
-                            "Ты эксперт по архитектурным чертежам и строительным нормам "
-                            "Республики Казахстан. Ты не выдумываешь невидимые элементы "
-                            "и возвращаешь только валидный JSON."
-                        ),
-                        max_tokens=max(1800, config.max_tokens),
-                    )
-                    parsed = parse_json_object(raw)
-                    if parsed is None:
-                        raise ValueError(
-                            "Vision-модель вернула ответ не в формате JSON. Повторите проверку."
-                        )
-                    analysis = normalize_drawing_analysis(parsed, norms, check_type)
-                    analysis["provider"] = config.provider
-                    analysis["model"] = config.model
-                    st.session_state.drawing_analysis = analysis
-                    st.session_state.drawing_checker = check_type
-                    st.session_state.drawing_overlay_bytes = build_drawing_overlay(
-                        image,
-                        analysis["findings"],
-                    )
-                except (LLMError, ValueError) as exc:
-                    st.error(str(exc))
-
-    analysis = st.session_state.drawing_analysis
-    if not analysis:
+        st.toast("Добавьте хотя бы одну норму.")
         return
+    vision_bytes, mime_type = prepare_drawing_for_vision(image)
+    with st.spinner("Vision-модель изучает геометрию, подписи и нормативные признаки…"):
+        try:
+            raw = call_vision_llm(
+                drawing_prompt(
+                    check_type,
+                    context,
+                    scale_confirmed,
+                    drawing["width"],
+                    drawing["height"],
+                    norms,
+                ),
+                vision_bytes,
+                mime_type,
+                config,
+                system_prompt=(
+                    "Ты эксперт по архитектурным чертежам и строительным нормам "
+                    "Республики Казахстан. Ты не выдумываешь невидимые элементы "
+                    "и возвращаешь только валидный JSON."
+                ),
+                max_tokens=max(1800, config.max_tokens),
+            )
+            parsed = parse_json_object(raw)
+            if parsed is None:
+                raise ValueError(
+                    "Vision-модель вернула ответ не в формате JSON. Повторите проверку."
+                )
+            analysis = normalize_drawing_analysis(parsed, norms, check_type)
+            analysis["provider"] = config.provider
+            analysis["model"] = config.model
+            st.session_state.drawing_analysis = analysis
+            st.session_state.drawing_checker = check_type
+            st.session_state.drawing_overlay_bytes = build_drawing_overlay(
+                image,
+                analysis["findings"],
+            )
+            st.session_state.drawing_report_downloaded = False
+            st.session_state.drawing_notice = ("", "")
+            findings = analysis.get("findings", [])
+            first = next(
+                (item for item in findings if item.get("severity") == "error"),
+                findings[0] if findings else None,
+            )
+            st.session_state.drawing_highlight_id = first.get("id") if first else ""
+            st.session_state.drawing_highlight_at = time.time()
+            st.toast("Проверка чертежа завершена.")
+            st.rerun()
+        except (LLMError, ValueError) as exc:
+            st.session_state.drawing_notice = ("error", str(exc))
 
+
+def render_drawing_result(
+    analysis: dict[str, Any],
+    uploaded_name: str,
+    page_index: int,
+    config: LLMConfig,
+    severity_filter: str,
+) -> None:
     counts = analysis["counts"]
     analysis_failed = bool(analysis.get("analysis_failed"))
-    score_cols = st.columns(4)
-    score_cols[0].metric(
-        "Соответствие",
-        "Не оценено" if analysis_failed else f"{analysis['score']}/100",
+    score_text = "Не оценено" if analysis_failed else f"{analysis['score']}/100"
+    findings = analysis.get("findings", [])
+    st.markdown(
+        f"""
+        <div class="result-line">
+            <span class="score">Оценка {html.escape(score_text)}</span>
+            <span>·</span>
+            <span class="critical">Критичных {counts.get("error", 0)}</span>
+            <span>·</span>
+            <span>Всего {len(findings)}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    score_cols[1].metric("Ошибки", counts["error"])
-    score_cols[2].metric("Предупреждения", counts["warning"])
-    score_cols[3].metric("Проверено", counts["ok"])
-    if analysis_failed:
-        st.warning(analysis["summary"])
-    else:
-        st.info(analysis["summary"])
-
-    crm_findings = drawing_crm_candidates(analysis["findings"])
-    drawing_col, findings_col = st.columns([1.45, 1], gap="large")
-    with drawing_col:
-        st.markdown("**Чертёж с наложением**")
-        st.markdown(
-            """
-            <div class="drawing-legend">
-                <span style="color:#d93f4c">■ Ошибка</span>
-                <span style="color:#e8a317">■ Предупреждение</span>
-                <span style="color:#12a150">■ Проверено</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        if analysis_failed:
-            st.info("Overlay не создан, поскольку модель не вернула проверяемых зон.")
-        elif st.session_state.drawing_overlay_bytes:
-            st.image(st.session_state.drawing_overlay_bytes, width="stretch")
-        st.caption(
-            f"Тип: {analysis.get('drawing_type', 'не определён')} · "
-            f"Масштаб: {'определён' if analysis.get('scale_detected') else 'не подтверждён'}"
-        )
-        if analysis.get("limitations"):
-            st.markdown("**Ограничения анализа**")
-            for limitation in analysis["limitations"]:
-                st.markdown(f"- {limitation}")
-
-    with findings_col:
-        severity_filter = st.selectbox(
-            "Фильтр замечаний",
-            ["Все", "Ошибки", "Предупреждения", "Проверенные"],
-            key="drawing_severity_filter",
-        )
-        severity_map = {
-            "Все": None,
-            "Ошибки": "error",
-            "Предупреждения": "warning",
-            "Проверенные": "ok",
-        }
-        selected_severity = severity_map[severity_filter]
-        filtered_findings = [
-            finding
-            for finding in analysis["findings"]
-            if selected_severity is None or finding.get("severity") == selected_severity
-        ]
-        if filtered_findings:
-            for finding in filtered_findings:
-                render_drawing_card(finding)
-        else:
-            st.caption("Нет замечаний с выбранным уровнем.")
-
-    report = drawing_report_markdown(
-        analysis,
-        uploaded.name,
-        page_index,
-        config,
-    )
+    crm_findings = drawing_crm_candidates(findings)
+    report = drawing_report_markdown(analysis, uploaded_name, page_index, config)
     overlay_for_pdf = None
     if st.session_state.drawing_overlay_bytes:
         overlay_for_pdf = Image.open(
             io.BytesIO(st.session_state.drawing_overlay_bytes)
         ).copy()
+    pdf_report: bytes | None = None
+    pdf_error = ""
     try:
         pdf_report = build_drawing_pdf(
             analysis=analysis,
-            filename=uploaded.name,
+            filename=uploaded_name,
             page_index=page_index,
             config=config,
             overlay_image=overlay_for_pdf,
         )
     except Exception as exc:
-        pdf_report = None
-        st.error(f"Не удалось сформировать PDF-отчёт: {exc}")
+        pdf_error = str(exc)
 
-    if pdf_report:
-        download_png, download_md, download_pdf, tasks_col = st.columns(4)
-    else:
-        download_png, download_md, tasks_col = st.columns(3)
-        download_pdf = None
-    download_png.download_button(
-        "Скачать PNG",
-        data=st.session_state.drawing_overlay_bytes or b"",
-        file_name="drawing_check_overlay.png",
-        mime="image/png",
-        width="stretch",
-        disabled=not st.session_state.drawing_overlay_bytes,
-    )
-    download_md.download_button(
-        "Скачать Markdown",
-        data=report.encode("utf-8"),
-        file_name="ai_drawing_checker_report.md",
-        mime="text/markdown",
-        width="stretch",
-    )
-    if download_pdf is not None and pdf_report:
-        download_pdf.download_button(
-            "Скачать PDF",
-            data=pdf_report,
-            file_name="ai_drawing_checker_report.pdf",
-            mime="application/pdf",
-            width="stretch",
-        )
-    with tasks_col:
+    with st.container(
+        key="drawing_result_actions",
+        horizontal=True,
+        horizontal_alignment="right",
+        gap="small",
+    ):
         with st.popover(
-            "Добавить в задачи",
+            "В задачи",
             icon=":material/add_task:",
-            width="stretch",
+            width="content",
             disabled=analysis_failed or not crm_findings,
+            help="Передать ошибки и предупреждения чертежа в задачи.",
         ):
             if not crm_findings:
                 st.caption("В результате нет ошибок или предупреждений для задач.")
             else:
                 error_count = sum(
-                    1
-                    for finding in crm_findings
-                    if finding["severity"] == "error"
+                    1 for finding in crm_findings if finding["severity"] == "error"
                 )
                 warning_count = len(crm_findings) - error_count
-                st.caption(
-                    f"К отправке: {len(crm_findings)}. "
-                    f"Ошибок: {error_count}, предупреждений: {warning_count}."
-                )
                 with st.form("drawing_to_crm_form"):
                     owner_choice = st.selectbox(
                         "Кому назначить",
@@ -6894,15 +7730,13 @@ def render_drawing_module(config: LLMConfig) -> None:
                         key="drawing_crm_due_date",
                     )
                     st.caption(
-                        "Будут созданы отдельные задачи в CRM с источником "
-                        "«AI Drawing Checker». Одинаковые задачи повторно не добавляются."
+                        f"К отправке: {len(crm_findings)} · ошибок: {error_count} · "
+                        f"предупреждений: {warning_count}."
                     )
                     submitted = st.form_submit_button(
-                        "Отправить в задачи",
-                        type="primary",
-                        width="stretch",
+                        "Добавить",
+                        width="content",
                     )
-
                 if submitted:
                     resolved_owner = (
                         custom_owner.strip()
@@ -6910,7 +7744,7 @@ def render_drawing_module(config: LLMConfig) -> None:
                         else owner_choice
                     )
                     if not resolved_owner:
-                        st.error("Укажите ответственного за исправление замечаний.")
+                        st.error("Укажите ответственного.")
                     else:
                         due_days = max(0, (due_date - date.today()).days)
                         added = 0
@@ -6928,20 +7762,309 @@ def render_drawing_module(config: LLMConfig) -> None:
                             ):
                                 added += 1
                         if added:
-                            st.success(
-                                f"В CRM отправлено задач: {added}. "
-                                f"Ответственный: {resolved_owner}. "
-                                f"Срок: {due_date.strftime('%d.%m.%Y')}."
-                            )
                             st.toast(
                                 f"Добавлено {added} {russian_task_word(added)}"
                             )
                         else:
-                            st.info(
-                                "Эти замечания уже есть в CRM. "
-                                "Повторные задачи не создавались."
-                            )
                             st.toast("Новые задачи не появились.")
+        if pdf_report:
+            st.download_button(
+                "Скачать PDF",
+                data=pdf_report,
+                file_name="ai_drawing_checker_report.pdf",
+                mime="application/pdf",
+                width="content",
+                key="download_drawing_pdf",
+                on_click=mark_report_downloaded,
+                args=("drawing_report_downloaded",),
+            )
+        st.download_button(
+            "Скачать MD",
+            data=report.encode("utf-8"),
+            file_name="ai_drawing_checker_report.md",
+            mime="text/markdown",
+            width="content",
+            key="download_drawing_md",
+            on_click=mark_report_downloaded,
+            args=("drawing_report_downloaded",),
+        )
+        st.download_button(
+            "PNG",
+            data=st.session_state.drawing_overlay_bytes or b"",
+            file_name="drawing_check_overlay.png",
+            mime="image/png",
+            width="content",
+            disabled=not st.session_state.drawing_overlay_bytes,
+            key="download_drawing_png",
+            on_click=mark_report_downloaded,
+            args=("drawing_report_downloaded",),
+        )
+    if pdf_error:
+        st.caption(f"PDF не сформирован: {pdf_error}")
+    notice_kind, notice = st.session_state.get("drawing_notice", ("", ""))
+    if notice:
+        (st.warning if notice_kind == "warning" else st.error)(notice)
+
+    severity_map = {
+        "Все": None,
+        "Ошибки": "error",
+        "Предупреждения": "warning",
+        "Проверенные": "ok",
+    }
+    selected_severity = severity_map.get(severity_filter)
+    filtered_findings = [
+        finding
+        for finding in findings
+        if selected_severity is None or finding.get("severity") == selected_severity
+    ]
+    first_critical_id = next(
+        (
+            finding.get("id")
+            for finding in filtered_findings
+            if finding.get("severity") == "error"
+        ),
+        None,
+    )
+    highlight_id = st.session_state.get("drawing_highlight_id", "")
+    highlight_at = float(st.session_state.get("drawing_highlight_at", 0) or 0)
+    recent_id = highlight_id if time.time() - highlight_at <= 2 else ""
+    if recent_id and time.time() - highlight_at > 2:
+        st.session_state.drawing_highlight_id = ""
+    if filtered_findings:
+        for finding in filtered_findings:
+            label = DRAWING_SEVERITIES.get(
+                finding.get("severity"), DRAWING_SEVERITIES["warning"]
+            )[0]
+            expander_title = (
+                f"{label} · {finding.get('id', '')} · "
+                f"{finding.get('title', 'Замечание')}"
+            )
+            with st.expander(
+                expander_title,
+                expanded=finding.get("id") == first_critical_id,
+            ):
+                render_drawing_card(
+                    finding,
+                    recent=finding.get("id") == recent_id,
+                )
+    else:
+        st.caption("Нет замечаний с выбранным уровнем.")
+
+    with st.expander("Разметка", expanded=False):
+        st.markdown(
+            """
+            <div class="drawing-legend">
+                <span style="color:#d93f4c">■ Ошибка</span>
+                <span style="color:#e8a317">■ Предупреждение</span>
+                <span style="color:#12a150">■ Проверено</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if analysis_failed:
+            st.info("Overlay не создан: модель не вернула проверяемых зон.")
+        elif st.session_state.drawing_overlay_bytes:
+            st.image(st.session_state.drawing_overlay_bytes, width="stretch")
+    with st.expander("Заключение", expanded=False):
+        if analysis_failed:
+            st.warning(analysis["summary"])
+        else:
+            st.info(analysis["summary"])
+        st.caption(
+            f"Тип: {analysis.get('drawing_type', 'не определён')} · "
+            f"Масштаб: {'определён' if analysis.get('scale_detected') else 'не подтверждён'}"
+        )
+        for limitation in analysis.get("limitations", []):
+            st.markdown(f"- {limitation}")
+
+
+def render_drawing_module(config: LLMConfig) -> None:
+    if st.session_state.get("drawing_check_type") not in DRAWING_CHECK_TYPES.values():
+        st.session_state.drawing_check_type = DRAWING_CHECK_TYPES["full"]
+    if st.session_state.get("drawing_severity_filter") not in {
+        "Все",
+        "Ошибки",
+        "Предупреждения",
+        "Проверенные",
+    }:
+        st.session_state.drawing_severity_filter = "Все"
+    left_col, right_col = st.columns([2, 3], gap="large")
+    image: Image.Image | None = None
+    drawing: dict[str, Any] | None = None
+    uploaded = None
+    page_index = 0
+    with left_col:
+        uploaded = st.file_uploader(
+            "Перетащите файл или выберите",
+            type=["png", "jpg", "jpeg", "pdf"],
+            key="drawing_uploader",
+            help="PNG, JPG или PDF. Страница PDF растрируется через PyMuPDF.",
+        )
+        st.caption("до 20 МБ · PNG, JPG, PDF")
+        norms_are_demo = (
+            st.session_state.get("drawing_norms_text", DEFAULT_DRAWING_NORMS).strip()
+            == DEFAULT_DRAWING_NORMS.strip()
+        )
+        if norms_are_demo and DEFAULT_DRAWING_NORMS_DEMO:
+            st.markdown(
+                '<div class="demo-note compact">'
+                f'<span class="demo-badge">{html.escape(DEFAULT_DRAWING_NORMS_BADGE)}</span>'
+                "Замените официальными пунктами перед защитой."
+                "</div>",
+                unsafe_allow_html=True,
+            )
+        if uploaded is not None:
+            file_bytes = uploaded.getvalue()
+            try:
+                pages = drawing_page_count(file_bytes, uploaded.name)
+            except Exception as exc:
+                st.error(f"Не удалось прочитать файл: {exc}")
+                pages = 0
+            if pages:
+                if pages > 1:
+                    page_index = st.selectbox(
+                        "Страница PDF",
+                        list(range(pages)),
+                        format_func=lambda value: f"Страница {value + 1}",
+                        key=f"drawing_page_{hashlib.sha256(file_bytes[:2048]).hexdigest()[:8]}",
+                    )
+                source_hash = hashlib.sha256(
+                    file_bytes + f":{uploaded.name}:{page_index}".encode("utf-8")
+                ).hexdigest()
+                if source_hash != st.session_state.drawing_source_hash:
+                    st.session_state.drawing_source_hash = source_hash
+                    st.session_state.drawing_source_name = uploaded.name
+                    st.session_state.drawing_source_page = page_index
+                    st.session_state.drawing_analysis = None
+                    st.session_state.drawing_overlay_bytes = None
+                    st.session_state.drawing_report_downloaded = False
+                    st.session_state.drawing_notice = ("", "")
+                    st.toast("Чертёж загружен.")
+                    st.rerun()
+                try:
+                    drawing = extract_drawing_page(file_bytes, uploaded.name, page_index)
+                except Exception as exc:
+                    st.error(str(exc))
+                    drawing = None
+                if drawing is not None:
+                    register_project_material(
+                        uploaded.name,
+                        DRAWING_SECTION,
+                        source="Раздел «Чертежи»",
+                        status=f"Страница {page_index + 1} подготовлена",
+                    )
+                    image = Image.open(io.BytesIO(drawing["png_bytes"])).convert("RGB")
+                    with st.container(key="drawing_preview"):
+                        st.image(drawing["png_bytes"], width="stretch")
+                    st.caption(
+                        f"{uploaded.name} · {drawing['width']}×{drawing['height']} px"
+                    )
+        else:
+            st.caption("Файл не выбран.")
+
+        with st.container(
+            key="drawing_left_actions",
+            horizontal=True,
+            horizontal_alignment="right",
+            gap="small",
+        ):
+            with st.popover(
+                "⚙",
+                width="content",
+                help="Параметры проверки чертежа.",
+            ):
+                check_type_label = st.selectbox(
+                    "Тип проверки",
+                    list(DRAWING_CHECK_TYPES.values()),
+                    key="drawing_check_type",
+                )
+                check_type = next(
+                    key
+                    for key, label in DRAWING_CHECK_TYPES.items()
+                    if label == check_type_label
+                )
+                context = st.text_area(
+                    "Контекст чертежа",
+                    placeholder="Например: общественное здание, план 1-го этажа.",
+                    key="drawing_context",
+                    height=85,
+                )
+                scale_confirmed = st.checkbox(
+                    "На чертеже указан масштаб или единицы измерения",
+                    key="drawing_scale_confirmed",
+                )
+                severity_filter = st.selectbox(
+                    "Фильтр замечаний",
+                    ["Все", "Ошибки", "Предупреждения", "Проверенные"],
+                    key="drawing_severity_filter",
+                )
+                st.caption("Формат: ДОКУМЕНТ | ПУНКТ | ТРЕБОВАНИЕ | ТИПЫ.")
+                if st.button(
+                    "Сбросить",
+                    key="reset_drawing_norms",
+                    width="content",
+                    help="Вернуть демонстрационную базу норм.",
+                ):
+                    st.session_state.drawing_norms_text = DEFAULT_DRAWING_NORMS
+                    st.toast("Демо-нормы восстановлены.")
+                    st.rerun()
+                st.text_area(
+                    "Нормативные выписки",
+                    key="drawing_norms_text",
+                    height=150,
+                    label_visibility="collapsed",
+                )
+            norms = parse_drawing_norms(
+                st.session_state.get("drawing_norms_text", DEFAULT_DRAWING_NORMS)
+            )
+            run_check = st.button(
+                "Проверить",
+                type="primary",
+                width="content",
+                disabled=image is None or not llm_ready(config),
+                key="drawing_run_button",
+                help="Запустить проверку чертежа по выбранным параметрам.",
+            )
+        if uploaded is not None and not llm_ready(config):
+            st.caption("Для проверки настройте Ollama или облачный API.")
+        if run_check and image is not None and drawing is not None:
+            run_drawing_check(
+                config=config,
+                image=image,
+                drawing=drawing,
+                uploaded_name=uploaded.name,
+                page_index=page_index,
+                check_type=check_type,
+                context=context,
+                scale_confirmed=scale_confirmed,
+                norms=norms,
+            )
+
+    with right_col:
+        analysis = st.session_state.drawing_analysis
+        if not analysis:
+            render_empty_state(
+                "architecture",
+                "Загрузите чертёж слева и нажмите «Проверить».",
+            )
+        else:
+            source_name = (
+                uploaded.name
+                if uploaded is not None
+                else st.session_state.get("drawing_source_name", "чертёж")
+            )
+            source_page = (
+                page_index
+                if uploaded is not None
+                else int(st.session_state.get("drawing_source_page", 0) or 0)
+            )
+            render_drawing_result(
+                analysis,
+                source_name,
+                source_page,
+                config,
+                st.session_state.get("drawing_severity_filter", "Все"),
+            )
 
 
 def render_overview(config: LLMConfig) -> None:
@@ -6991,10 +8114,43 @@ def render_overview(config: LLMConfig) -> None:
 
 
 def render_home(config: LLMConfig) -> None:
+    st.markdown(
+        """
+        <div class="hero-block">
+            <span class="mini-kicker">ProjectPilot AI</span>
+            <h1>Проверьте проект до защиты</h1>
+            <p>Аудит документов, чертежей и сроков — результат сразу превращается в задачи.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    with st.container(
+        key="home_hero_actions",
+        horizontal=True,
+        horizontal_alignment="right",
+        gap="small",
+    ):
+        st.button(
+            "Проверить документ",
+            type="primary",
+            width="content",
+            key="home_check_document",
+            on_click=navigate_to_section,
+            args=(DOCUMENT_SECTION,),
+            help="Открыть раздел Документы и загрузить файл.",
+        )
+        st.button(
+            "Пример",
+            width="content",
+            key="home_demo_example",
+            on_click=load_demo_example,
+            help="Загрузить демонстрационное ТЗ и выполнить структурную проверку.",
+        )
+
     render_overview(config)
 
     heading_column, action_column = st.columns(
-        [5.2, 1.4],
+        [5.2, 1.2],
         gap="small",
         vertical_alignment="center",
     )
@@ -7017,11 +8173,12 @@ def render_home(config: LLMConfig) -> None:
             horizontal_alignment="right",
         ):
             st.button(
-                "Все задачи",
+                "Все →",
                 key="open_tasks_from_home",
                 width="content",
                 on_click=navigate_to_section,
                 args=(TASKS_SECTION,),
+                help="Открыть все задачи проекта.",
             )
 
     open_tasks = sorted(
@@ -7076,10 +8233,10 @@ def main() -> None:
     )
     inject_styles()
     initialize_state()
+    set_page_language()
     config = render_sidebar()
-    render_header()
     active_section = render_navigation()
-    render_quick_ai_access(config, active_section)
+    render_sticky_header(active_section)
 
     if active_section == HOME_SECTION:
         render_home(config)

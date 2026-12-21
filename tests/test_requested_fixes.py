@@ -1,6 +1,7 @@
 """Regression coverage for requested release fixes."""
 from __future__ import annotations
 
+import ast
 import io
 import unittest
 from datetime import date, timedelta
@@ -350,7 +351,7 @@ class DetailFixesTests(unittest.TestCase):
         at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
         labels = [item.label for item in at.button]
         self.assertIn("ИИ", labels)
-        self.assertIn("padding-bottom: 80px;", at.markdown[0].value)
+        self.assertIn("padding-bottom: 80px", at.markdown[0].value)
 
     def test_smart_commands_empty_clear_and_human_undo(self) -> None:
         at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
@@ -360,7 +361,7 @@ class DetailFixesTests(unittest.TestCase):
         at.segmented_control[0].set_value("Smart Commands").run()
 
         next(
-            item for item in at.button if item.label == "Выполнить команду"
+            item for item in at.button if item.label == "Выполнить"
         ).click().run()
         self.assertEqual(at.session_state.smart_command_last_result, "Введите команду")
         self.assertIn("Введите команду", [item.value for item in at.markdown])
@@ -370,17 +371,18 @@ class DetailFixesTests(unittest.TestCase):
             item for item in at.text_area if item.key == "smart_command_input"
         ).set_value("Перенеси T-001 на пятницу")
         next(
-            item for item in at.button if item.label == "Выполнить команду"
+            item for item in at.button if item.label == "Выполнить"
         ).click().run()
         self.assertEqual(at.session_state.smart_command_last_result, "")
         self.assertNotIn("Старый результат", [item.value for item in at.markdown])
 
         next(item for item in at.button if item.label == "Подтвердить").click().run()
         undo_button = next(
-            item for item in at.button if item.label.startswith("Отменить последнее")
+            item for item in at.button if item.label == "Отменить"
         )
-        self.assertIn("перенос срока", undo_button.label)
-        self.assertNotIn("reschedule_task", undo_button.label)
+        self.assertEqual(undo_button.label, "Отменить")
+        self.assertIn("перенос срока", undo_button.proto.help)
+        self.assertNotIn("reschedule_task", undo_button.proto.help)
 
 
 class DocxSupportTests(unittest.TestCase):
@@ -403,6 +405,78 @@ class DocxSupportTests(unittest.TestCase):
         self.assertIn("Ответственный | Иван", extracted["text"])
         self.assertIn("Срок | 15 дней", extracted["text"])
         self.assertIn("python-docx", (PROJECT_ROOT / "requirements.txt").read_text())
+
+
+class LayoutRestructureTests(unittest.TestCase):
+    def test_home_hero_and_one_primary_button(self) -> None:
+        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        labels = [item.label for item in at.button]
+        self.assertIn("Проверить документ", labels)
+        self.assertIn("Пример", labels)
+        self.assertIn("Все →", labels)
+        primary = [item.label for item in at.button if item.proto.type == "primary"]
+        self.assertEqual(primary, ["Проверить документ"])
+        self.assertEqual(len(at.metric), 4)
+        self.assertTrue(
+            any(item.label == "Сохранить проект" for item in at.download_button)
+        )
+
+    def test_each_screen_has_exactly_one_primary_button(self) -> None:
+        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        for section in app.SECTION_OPTIONS:
+            with self.subTest(section=section):
+                next(
+                    item for item in at.sidebar.button if item.label == section
+                ).click().run()
+                primary = [item.label for item in at.button if item.proto.type == "primary"]
+                self.assertEqual(len(primary), 1, primary)
+                self.assertFalse([item.message for item in at.exception])
+
+    def test_ai_assistant_has_five_prompt_chips_and_sources(self) -> None:
+        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        next(
+            item for item in at.sidebar.button if item.label == app.AI_ASSISTANT_SECTION
+        ).click().run()
+        self.assertEqual(len(at.pills), 1)
+        self.assertEqual(len(at.pills[0].options), 5)
+        labels = [item.label for item in at.button]
+        self.assertIn("Найти", labels)
+        self.assertIn("Добавить", labels)
+        markdown = "\n".join(item.value for item in at.markdown)
+        self.assertIn("Источники", markdown)
+
+    def test_desktop_buttons_do_not_force_full_width(self) -> None:
+        source = (PROJECT_ROOT / "app.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"button", "download_button", "form_submit_button"}
+            ):
+                continue
+            keywords = {item.arg: item.value for item in node.keywords}
+            self.assertNotIn("use_container_width", keywords, node.lineno)
+            width = keywords.get("width")
+            if isinstance(width, ast.Constant):
+                self.assertNotEqual(width.value, "stretch", node.lineno)
+
+    def test_kanban_card_uses_done_button_instead_of_status_select(self) -> None:
+        source = (PROJECT_ROOT / "components" / "kanban" / "index.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Готово ✓", source)
+        self.assertNotIn('createElement("select")', source)
+        self.assertNotIn("status-select", source)
+
+    def test_demo_example_loads_document_with_critical_risk(self) -> None:
+        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        demo_button = next(item for item in at.button if item.label == "Пример")
+        demo_button.click().run()
+        self.assertEqual(at.session_state.active_section, app.DOCUMENT_SECTION)
+        risks = at.session_state.doc_analysis.get("risks", [])
+        self.assertTrue(any(risk.get("level") == "high" for risk in risks))
+        self.assertFalse([item.message for item in at.exception])
 
 
 if __name__ == "__main__":

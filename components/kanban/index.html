@@ -135,7 +135,7 @@
 
     .task-card {
       position: relative;
-      padding: 0.78rem;
+      padding: 0.68rem;
       border: 1px solid var(--line);
       border-radius: 14px;
       background: var(--surface);
@@ -148,6 +148,28 @@
         opacity 120ms ease,
         border-color 120ms ease,
         box-shadow 120ms ease;
+    }
+
+    .task-card.recent {
+      animation: recent-card 2s ease-out;
+    }
+
+    @keyframes recent-card {
+      0% {
+        border-color: rgba(31, 79, 209, 0.7);
+        background: #eef4ff;
+        box-shadow: 0 0 0 3px rgba(31, 79, 209, 0.24), 0 7px 18px rgba(15, 27, 51, 0.08);
+      }
+      70% {
+        border-color: rgba(31, 79, 209, 0.35);
+        background: #f6f9ff;
+        box-shadow: 0 0 0 2px rgba(31, 79, 209, 0.12), 0 7px 18px rgba(15, 27, 51, 0.06);
+      }
+      100% {
+        border-color: var(--line);
+        background: var(--surface);
+        box-shadow: 0 7px 18px rgba(15, 27, 51, 0.055);
+      }
     }
 
     .task-card::before {
@@ -216,39 +238,59 @@
     }
 
     .task-title {
-      margin: 0 0 0.6rem;
+      display: -webkit-box;
+      margin: 0 0 0.5rem;
+      overflow: hidden;
       color: var(--ink);
-      font-size: 0.91rem;
+      font-size: 0.86rem;
       font-weight: 650;
-      line-height: 1.35;
-      overflow-wrap: anywhere;
+      line-height: 1.25;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    .task-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      min-width: 0;
     }
 
     .task-meta {
-      margin-bottom: 0.62rem;
+      min-width: 0;
+      overflow: hidden;
       color: var(--muted);
-      font-size: 0.73rem;
-      line-height: 1.4;
+      font-size: 0.67rem;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    .status-label {
-      display: block;
-      margin-bottom: 0.22rem;
-      color: var(--muted);
-      font-size: 0.66rem;
-      font-weight: 650;
-    }
-
-    .status-select {
-      width: 100%;
-      min-height: 2.2rem;
-      padding: 0.35rem 2rem 0.35rem 0.65rem;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: #ffffff;
-      color: var(--ink);
+    .done-button {
+      flex: 0 0 auto;
+      height: 28px;
+      padding: 0 0.55rem;
+      border: 1px solid rgba(18, 161, 80, 0.3);
+      border-radius: 8px;
+      background: #eaf8f0;
+      color: #0b7d3e;
       font: inherit;
-      font-size: 0.8rem;
+      font-size: 0.69rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .done-button:hover:not(:disabled) {
+      background: #dff4e8;
+    }
+
+    .done-button:disabled {
+      border-color: var(--line);
+      background: #f2f5f9;
+      color: var(--muted);
+      cursor: default;
     }
 
     .drag-ghost {
@@ -296,21 +338,17 @@
 
       .board {
         display: flex;
+        flex-direction: column;
         gap: 0.6rem;
         padding-bottom: 0.35rem;
-        overflow-x: auto;
-        scroll-snap-type: x proximity;
-        scrollbar-width: thin;
+        overflow-x: visible;
       }
 
       .column {
-        flex: 0 0 min(84vw, 320px);
-        scroll-snap-align: start;
+        width: 100%;
+        flex: 1 1 auto;
       }
 
-      .status-select {
-        min-height: 2.35rem;
-      }
     }
   </style>
 </head>
@@ -323,6 +361,7 @@
       let eventCounter = 0;
       let nativeDragTaskId = null;
       let boardScrollLeft = 0;
+      let lastHighlightNonce = null;
 
       function send(type, payload = {}) {
         window.parent.postMessage(
@@ -364,38 +403,32 @@
         card.dataset.taskId = task.id;
         card.dataset.status = task.status;
         card.setAttribute("aria-label", `Задача ${task.title}. ${task.status}`);
+        card.title = `${task.status} · ${task.urgency_label || "Без срока"} · ${task.priority || "Средний"}`;
         card.tabIndex = 0;
         card.draggable = true;
 
-        card.appendChild(element("span", "urgency", task.urgency_label || "Без срока"));
         card.appendChild(element("h3", "task-title", task.title));
-        card.appendChild(
-          element(
-            "div",
-            "task-meta",
-            `${task.owner || "Команда"} · ${task.priority || "Средний"} · до ${task.due_date || "—"}`
-          )
+        const footer = element("div", "task-footer");
+        const meta = element(
+          "div",
+          "task-meta",
+          `${task.owner || "Команда"} · ${task.priority || "Средний"} · до ${task.due_date || "—"}`
         );
-
-        const label = element("label", "status-label", "Статус");
-        const select = element("select", "status-select");
-        const selectId = `status-${task.id}`;
-        label.htmlFor = selectId;
-        select.id = selectId;
-        select.setAttribute("aria-label", `Статус задачи «${task.title}»`);
-        for (const status of currentArgs.statuses) {
-          const option = element("option", "", status);
-          option.value = status;
-          select.appendChild(option);
-        }
-        select.value = task.status;
-        select.addEventListener("change", () => {
-          if (select.value !== task.status) {
-            emitMove(task.id, select.value);
-            select.disabled = true;
-          }
+        meta.title = `${task.urgency_label || "Без срока"} · ${task.status}`;
+        const doneButton = element("button", "done-button", "Готово ✓");
+        doneButton.type = "button";
+        doneButton.disabled = task.status === "Готово";
+        doneButton.setAttribute("aria-label", `Отметить задачу «${task.title}» готовой`);
+        doneButton.addEventListener("dragstart", (event) => event.preventDefault());
+        doneButton.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (task.status === "Готово") return;
+          doneButton.disabled = true;
+          emitMove(task.id, "Готово");
         });
-        card.append(label, select);
+        footer.append(meta, doneButton);
+        card.appendChild(footer);
 
         card.addEventListener("pointerdown", (event) => startPress(event, card));
         card.addEventListener("dragstart", (event) => {
@@ -517,6 +550,20 @@
         requestAnimationFrame(() => {
           board.scrollLeft = boardScrollLeft;
           setHeight();
+          if (
+            currentArgs.highlight_id &&
+            currentArgs.highlight_nonce &&
+            currentArgs.highlight_nonce !== lastHighlightNonce
+          ) {
+            lastHighlightNonce = currentArgs.highlight_nonce;
+            const recentCard = Array.from(document.querySelectorAll(".task-card")).find(
+              (candidate) => candidate.dataset.taskId === String(currentArgs.highlight_id)
+            );
+            if (recentCard) {
+              recentCard.classList.add("recent");
+              window.setTimeout(() => recentCard.classList.remove("recent"), 2000);
+            }
+          }
         });
       }
 
