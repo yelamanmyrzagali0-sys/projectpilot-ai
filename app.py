@@ -17,7 +17,7 @@ import pandas as pd
 import pymupdf
 import requests
 import streamlit as st
-from streamlit.components.v1 import declare_component
+from streamlit.components.v1 import declare_component, html as components_html
 from dotenv import load_dotenv
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from reportlab.lib import colors
@@ -49,16 +49,23 @@ try:
 except ImportError:
     OpenAI = None
 
+try:
+    from docx import Document as DocxDocument
+    from docx.table import Table as DocxTable
+except ImportError:
+    DocxDocument = None
+    DocxTable = None
+
 
 load_dotenv()
 
 APP_NAME = "ProjectPilot AI"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_DOCUMENT_CHARS = 36_000
-TASK_STATUSES = ["Задачи", "В работе", "Проверка", "Готово"]
+TASK_STATUSES = ["К выполнению", "В работе", "Проверка", "Готово"]
 TASK_PRIORITIES = ["Низкий", "Средний", "Высокий", "Критический"]
 STATUS_WEIGHTS = {
-    "Задачи": 0.0,
+    "К выполнению": 0.0,
     "В работе": 0.45,
     "Проверка": 0.8,
     "Готово": 1.0,
@@ -69,7 +76,20 @@ PRIORITY_WEIGHTS = {
     "Высокий": 2.0,
     "Критический": 3.0,
 }
-TASK_STATUS_ALIASES = {"Бэклог": "Задачи"}
+TASK_STATUS_ALIASES = {
+    "Бэклог": "К выполнению",
+    "Задачи": "К выполнению",
+}
+SMART_COMMAND_ACTION_LABELS = {
+    "create_task": "создание задачи",
+    "reschedule_task": "перенос срока",
+    "rename_task": "переименование задачи",
+    "change_owner": "смена ответственного",
+    "change_status": "изменение статуса",
+    "delete_task": "удаление задачи",
+    "change_priority": "изменение приоритета",
+    "split_task": "разбиение задачи",
+}
 PROJECTPILOT_KANBAN = declare_component(
     "projectpilot_kanban",
     path=str(Path(__file__).resolve().parent / "components" / "kanban"),
@@ -100,11 +120,54 @@ DRAWING_CRM_OWNERS = (
     "Другое",
 )
 DRAWING_CRM_AUTO_PRIORITY = "По важности замечания"
-DEFAULT_DRAWING_NORMS = """СН РК 3.02-01-2011 | Пункт актуальной редакции | Эвакуационные пути и выходы должны обеспечивать безопасную эвакуацию и иметь проверяемую ширину | layout,doors_windows
-СП РК (актуальная редакция) | Пункт актуальной редакции | Размерные цепи, единицы измерения и масштаб должны быть однозначно читаемы | dimensions
-СП РК (актуальная редакция) | Пункт актуальной редакции | Размеры дверных и оконных проёмов должны соответствовать назначению помещения | doors_windows
-СП РК (актуальная редакция) | Пункт актуальной редакции | Планировка должна сохранять функциональные связи и требуемые проходы | layout
-СП РК (актуальная редакция) | Пункт актуальной редакции | Проектные решения для маломобильных групп населения должны быть визуально проверяемы | layout,doors_windows"""
+DRAWING_NORMS_PATH = Path(__file__).resolve().parent / "data" / "norms_kz.json"
+
+
+def load_drawing_norms_payload(path: Path = DRAWING_NORMS_PATH) -> dict[str, Any]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    norms = payload.get("norms")
+    if not isinstance(norms, list) or not norms:
+        raise RuntimeError("Файл демонстрационных норм пуст или имеет неверный формат.")
+    normalized: list[dict[str, Any]] = []
+    for item in norms:
+        if not isinstance(item, dict):
+            continue
+        source = str(item.get("source", "")).strip()
+        clause = str(item.get("clause", "")).strip() or "—"
+        requirement = str(item.get("requirement", "")).strip()
+        if not source or not requirement:
+            continue
+        scopes = [
+            str(scope).strip()
+            for scope in item.get("scopes", [])
+            if str(scope).strip()
+        ]
+        normalized.append(
+            {
+                "source": source,
+                "clause": clause,
+                "requirement": requirement,
+                "scopes": scopes or ["dimensions", "layout", "doors_windows"],
+                "demo": bool(item.get("demo", payload.get("demo", False))),
+            }
+        )
+    if not normalized:
+        raise RuntimeError("В файле демонстрационных норм нет валидных записей.")
+    return {
+        "demo": bool(payload.get("demo", False)),
+        "badge": str(payload.get("badge", "Демо-нормы")),
+        "norms": normalized,
+    }
+
+
+DEFAULT_DRAWING_NORMS_PAYLOAD = load_drawing_norms_payload()
+DEFAULT_DRAWING_NORMS_DEMO = bool(DEFAULT_DRAWING_NORMS_PAYLOAD["demo"])
+DEFAULT_DRAWING_NORMS_BADGE = DEFAULT_DRAWING_NORMS_PAYLOAD["badge"]
+DEFAULT_DRAWING_NORMS = "\n".join(
+    f"{norm['source']} | {norm['clause']} | {norm['requirement']} | "
+    f"{','.join(norm['scopes'])}"
+    for norm in DEFAULT_DRAWING_NORMS_PAYLOAD["norms"]
+)
 
 HOME_SECTION = "Главная"
 DOCUMENT_SECTION = "Документы"
@@ -157,14 +220,18 @@ class LLMError(RuntimeError):
 
 
 RUNTIME_MODE_LOCAL = "Локальный (Ollama)"
-RUNTIME_MODE_CLOUD = "Облачный (API Key)"
+RUNTIME_MODE_CLOUD = "Облачный"
 CLOUD_PROVIDERS = ("OpenAI", "Anthropic")
 CLOUD_PROVIDER_LABELS = {"OpenAI": "OpenAI", "Anthropic": "Anthropic (Claude)"}
 PROVIDER_KEY_NAMES = {"OpenAI": "OPENAI_API_KEY", "Anthropic": "ANTHROPIC_API_KEY"}
 PROVIDER_MODEL_NAMES = {"OpenAI": "OPENAI_MODEL", "Anthropic": "ANTHROPIC_MODEL"}
 # Model IDs verified against provider documentation on 2026-11-29.
 # Override them with OPENAI_MODEL / ANTHROPIC_MODEL in the environment or Streamlit Secrets.
-DEFAULT_CLOUD_MODELS = {"OpenAI": "gpt-6-luna", "Anthropic": "claude-haiku-5-5"}
+ALLOWED_MODELS = ["gpt-4.1-mini"]
+MAX_RESPONSE_TOKENS = 1800
+MAX_AI_CALLS_PER_SESSION = 20
+AI_CALL_COUNT_KEY = "ai_calls_count"
+DEFAULT_CLOUD_MODELS = {"OpenAI": ALLOWED_MODELS[0], "Anthropic": "claude-haiku-5-5"}
 DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "qwen2.5vl:3b"
 
@@ -218,7 +285,7 @@ def inject_styles() -> None:
         .block-container {
             max-width: 1440px;
             padding-top: 1.2rem;
-            padding-bottom: 3rem;
+            padding-bottom: 80px;
         }
         .stApp h1,
         .stApp h2 {
@@ -400,17 +467,8 @@ def inject_styles() -> None:
         .st-key-task_header .section-heading {
             margin-bottom: 0;
         }
-        .st-key-task_toolbar {
-            justify-content: flex-end;
-        }
-        .st-key-task_toolbar .stButton > button {
-            min-height: 2.35rem;
-            min-width: 7rem;
-            padding-inline: 0.8rem;
-            white-space: nowrap;
-        }
-        .st-key-task_toolbar [data-testid="stButtonGroup"],
-        .st-key-task_toolbar [data-testid="stSegmentedControl"] {
+        .st-key-crm_view [data-testid="stButtonGroup"],
+        .st-key-crm_view [data-testid="stSegmentedControl"] {
             margin-bottom: 0;
             padding: 0.2rem;
             box-shadow: none;
@@ -662,6 +720,16 @@ def inject_styles() -> None:
             color: #76520a;
             font-size: 0.8rem;
             font-weight: 600;
+        }
+        .demo-note .demo-badge {
+            display: inline-block;
+            margin-right: 0.35rem;
+            padding: 0.12rem 0.48rem;
+            border-radius: 999px;
+            background: var(--warning);
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 700;
         }
         .section-intro {
             margin: 0.15rem 0 1rem;
@@ -929,8 +997,8 @@ def inject_styles() -> None:
                     max-width 220ms ease,
                     box-shadow 220ms ease !important;
             }
-            [data-testid="stSidebar"]:hover,
-            .stApp:has(.sidebar-hover-zone:hover) [data-testid="stSidebar"] {
+            .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover,
+            .stApp:not(.sidebar-collapse-after-select):has(.sidebar-hover-zone:hover) [data-testid="stSidebar"] {
                 width: 300px !important;
                 min-width: 300px !important;
                 max-width: 300px !important;
@@ -980,11 +1048,11 @@ def inject_styles() -> None:
             [data-testid="stSidebar"] .brand-card {
                 display: none !important;
             }
-            [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav [data-testid="stCaptionContainer"],
-            [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button [data-testid="stMarkdownContainer"] {
+            .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav [data-testid="stCaptionContainer"],
+            .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button [data-testid="stMarkdownContainer"] {
                 display: block !important;
             }
-            [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button {
+            .stApp:not(.sidebar-collapse-after-select) [data-testid="stSidebar"]:hover .st-key-sidebar_section_nav .stButton > button {
                 justify-content: flex-start;
                 width: 100% !important;
                 min-width: 0 !important;
@@ -1015,17 +1083,23 @@ def inject_styles() -> None:
             [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools .ai-status,
             [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stExpander"],
             [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools .stCaption,
-            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stCaptionContainer"] {
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stCaptionContainer"],
+            .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools .ai-status,
+            .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stExpander"],
+            .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools .stCaption,
+            .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stCaptionContainer"] {
                 display: none !important;
             }
-            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] {
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"],
+            .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] {
                 justify-content: center !important;
                 width: 52px !important;
                 min-width: 52px !important;
                 height: 48px !important;
                 padding: 0 !important;
             }
-            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] {
+            [data-testid="stSidebar"]:not(:hover) .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"],
+            .stApp.sidebar-collapse-after-select [data-testid="stSidebar"] .st-key-sidebar_bottom_tools [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] {
                 display: none !important;
             }
         }
@@ -1192,12 +1266,6 @@ def inject_styles() -> None:
             .section-heading p {
                 font-size: 0.86rem;
             }
-            .st-key-task_toolbar {
-                justify-content: flex-start;
-            }
-            .st-key-task_toolbar .stButton > button {
-                width: auto !important;
-            }
             .stApp [data-testid="stHorizontalBlock"] {
                 flex-wrap: wrap !important;
             }
@@ -1285,10 +1353,39 @@ def default_model_for(provider: str) -> str:
     """Model shown in the sidebar for a provider before the user edits it."""
     if provider == "Ollama":
         return get_config_value("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+    if provider == "OpenAI":
+        return ALLOWED_MODELS[0]
     return get_config_value(
         PROVIDER_MODEL_NAMES.get(provider, ""),
         DEFAULT_CLOUD_MODELS.get(provider, ""),
     )
+
+
+def bounded_response_tokens(value: Any) -> int:
+    """Limit every model response to the configured ceiling."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = MAX_RESPONSE_TOKENS
+    return max(1, min(parsed, MAX_RESPONSE_TOKENS))
+
+
+def reserve_ai_call() -> int:
+    """Reserve one provider call in the current Streamlit session."""
+    used = 0
+    try:
+        used = max(0, int(st.session_state.get(AI_CALL_COUNT_KEY, 0) or 0))
+    except (AttributeError, TypeError, ValueError):
+        used = 0
+    if used >= MAX_AI_CALLS_PER_SESSION:
+        raise LLMError(
+            f"Достигнут лимит ИИ-вызовов: не более {MAX_AI_CALLS_PER_SESSION} за сессию."
+        )
+    try:
+        st.session_state[AI_CALL_COUNT_KEY] = used + 1
+    except (AttributeError, TypeError):
+        pass
+    return used + 1
 
 
 def api_key_issue(api_key: str) -> str:
@@ -1337,10 +1434,33 @@ def initial_runtime_defaults(keys: dict[str, str]) -> tuple[str, str]:
 def apply_runtime_defaults(state: Any, keys: dict[str, str]) -> None:
     """Seed sidebar defaults once; an explicit choice in the session is never overridden."""
     mode, provider_label = initial_runtime_defaults(keys)
+    if "ai_mode" not in state:
+        legacy_mode = state.get("runtime_mode")
+        if legacy_mode in (RUNTIME_MODE_LOCAL, RUNTIME_MODE_CLOUD):
+            state["ai_mode"] = legacy_mode
+        else:
+            state["ai_mode"] = mode
     if "runtime_mode" not in state:
-        state["runtime_mode"] = mode
+        state["runtime_mode"] = state["ai_mode"]
     if "cloud_provider" not in state:
         state["cloud_provider"] = provider_label
+
+
+def ollama_reachable(endpoint: str | None = None) -> bool:
+    """Return True only when a local Ollama server answers its tags endpoint."""
+    base_url = (
+        endpoint
+        if endpoint is not None
+        else get_config_value("OLLAMA_ENDPOINT", DEFAULT_OLLAMA_ENDPOINT)
+    ).rstrip("/")
+    try:
+        response = requests.get(f"{base_url}/api/tags", timeout=(0.35, 0.5))
+    except Exception:
+        return False
+    status_code = getattr(response, "status_code", None)
+    if isinstance(status_code, int):
+        return 200 <= status_code < 300
+    return bool(getattr(response, "ok", False))
 
 
 def _model_id(model: str) -> str:
@@ -1493,6 +1613,57 @@ def render_sidebar() -> LLMConfig:
         '<div class="sidebar-hover-zone" aria-hidden="true"></div>',
         unsafe_allow_html=True,
     )
+    sidebar_script = """
+        <script>
+        (function () {
+            const parentWindow = window.parent;
+            const doc = parentWindow.document;
+            if (!doc.querySelector('[data-testid="stApp"]')) return;
+            if (parentWindow.__projectpilotSidebarGuard) return;
+            parentWindow.__projectpilotSidebarGuard = true;
+            let collapsedAfterSelection = false;
+            let pointerX = null;
+            let pointerY = null;
+            const setCollapsed = (value) => {
+                collapsedAfterSelection = value;
+                const app = doc.querySelector('.stApp');
+                if (!app) return;
+                app.classList.toggle('sidebar-collapse-after-select', value);
+            };
+            doc.addEventListener('click', (event) => {
+                const target = event.target && event.target.closest ? event.target : null;
+                if (!target) return;
+                if (target.closest('[data-testid="stSidebar"] .st-key-sidebar_section_nav button')) {
+                    pointerX = event.clientX;
+                    pointerY = event.clientY;
+                    setCollapsed(true);
+                }
+            }, false);
+            doc.addEventListener('mousemove', (event) => {
+                pointerX = event.clientX;
+                pointerY = event.clientY;
+                if (!collapsedAfterSelection) return;
+                const sidebar = doc.querySelector('[data-testid="stSidebar"]');
+                if (!sidebar) return;
+                const rect = sidebar.getBoundingClientRect();
+                const inside = pointerX >= rect.left && pointerX <= rect.right
+                    && pointerY >= rect.top && pointerY <= rect.bottom;
+                if (!inside) setCollapsed(false);
+            }, true);
+            new parentWindow.MutationObserver(() => {
+                if (!collapsedAfterSelection) return;
+                const app = doc.querySelector('.stApp');
+                if (app && !app.classList.contains('sidebar-collapse-after-select')) {
+                    app.classList.add('sidebar-collapse-after-select');
+                }
+            }).observe(doc.body, { childList: true, subtree: true });
+        })();
+        </script>
+        """
+    if hasattr(st, "iframe"):
+        st.iframe(sidebar_script, width=1, height=1)
+    else:
+        components_html(sidebar_script, height=0, width=0)
     return config
 
 
@@ -1511,7 +1682,7 @@ def render_navigation() -> str:
         for column, section in zip(nav_columns, SECTION_OPTIONS):
             with column:
                 st.button(
-                    "Помощник" if section == AI_ASSISTANT_SECTION else section,
+                    "ИИ" if section == AI_ASSISTANT_SECTION else section,
                     icon=f":material/{SECTION_ICON_NAMES[section]}:",
                     key=f"mobile_section_{SECTION_ICON_NAMES[section]}",
                     type="primary" if section == selected else "secondary",
@@ -1652,12 +1823,18 @@ def render_ai_settings() -> LLMConfig:
         else st.expander("Настройки ИИ", expanded=not any(configured_keys.values()))
     )
     with settings:
+        mode_options = [RUNTIME_MODE_CLOUD]
+        if ollama_reachable():
+            mode_options.append(RUNTIME_MODE_LOCAL)
+        if st.session_state.get("ai_mode") not in mode_options:
+            st.session_state["ai_mode"] = RUNTIME_MODE_CLOUD
         mode = st.radio(
             "Режим работы",
-            [RUNTIME_MODE_LOCAL, RUNTIME_MODE_CLOUD],
-            key="runtime_mode",
+            mode_options,
+            key="ai_mode",
             help="Локальный режим не отправляет данные внешнему провайдеру.",
         )
+        st.session_state["runtime_mode"] = mode
         temperature = st.slider(
             "Температура",
             min_value=0.0,
@@ -1667,11 +1844,15 @@ def render_ai_settings() -> LLMConfig:
             key="temperature",
             help="Ниже — стабильнее и точнее, выше — креативнее.",
         )
+        if "max_tokens" in st.session_state:
+            current_limit = max(600, bounded_response_tokens(st.session_state["max_tokens"]))
+            if st.session_state["max_tokens"] != current_limit:
+                st.session_state["max_tokens"] = current_limit
         max_tokens = st.slider(
             "Лимит ответа",
             min_value=600,
-            max_value=4000,
-            value=1800,
+            max_value=MAX_RESPONSE_TOKENS,
+            value=MAX_RESPONSE_TOKENS,
             step=100,
             key="max_tokens",
         )
@@ -1707,13 +1888,22 @@ def render_ai_settings() -> LLMConfig:
                 key="cloud_provider",
             )
             provider_name = "Anthropic" if provider.startswith("Anthropic") else "OpenAI"
-            default_model = default_model_for(provider_name)
             key_env = PROVIDER_KEY_NAMES[provider_name]
-            cloud_model = st.text_input(
-                "Модель API",
-                value=default_model,
-                key=f"model_{provider_name}",
-            )
+            model_key = f"model_{provider_name}"
+            if provider_name == "OpenAI":
+                if st.session_state.get(model_key) not in ALLOWED_MODELS:
+                    st.session_state[model_key] = ALLOWED_MODELS[0]
+                cloud_model = st.selectbox(
+                    "Модель API",
+                    ALLOWED_MODELS,
+                    key=model_key,
+                )
+            else:
+                cloud_model = st.text_input(
+                    "Модель API",
+                    value=default_model_for(provider_name),
+                    key=model_key,
+                )
             if cloud_model.strip() and not supports_temperature(
                 provider_name, cloud_model
             ):
@@ -1791,7 +1981,10 @@ def call_llm(
     if config_issue:
         raise LLMError(config_issue)
 
-    token_limit = max_tokens or config.max_tokens
+    token_limit = bounded_response_tokens(
+        config.max_tokens if max_tokens is None else max_tokens
+    )
+    reserve_ai_call()
     try:
         if config.mode == "local":
             response = requests.post(
@@ -1890,7 +2083,10 @@ def call_vision_llm(
     config_issue = llm_config_issue(config)
     if config_issue:
         raise LLMError(config_issue)
-    token_limit = max_tokens or config.max_tokens
+    token_limit = bounded_response_tokens(
+        config.max_tokens if max_tokens is None else max_tokens
+    )
+    reserve_ai_call()
     image_b64 = base64.b64encode(image_bytes).decode("ascii")
 
     try:
@@ -2093,7 +2289,53 @@ def extract_document_bytes(file_bytes: bytes, filename: str) -> dict[str, Any]:
         except Exception as exc:
             raise ValueError(f"Не удалось обработать PDF через PyMuPDF: {exc}") from exc
 
-    raise ValueError("Поддерживаются только файлы .txt, .md и .pdf.")
+    if extension == "docx":
+        if DocxDocument is None or DocxTable is None:
+            raise ValueError(
+                "Для чтения DOCX установите зависимость python-docx из requirements.txt."
+            )
+        try:
+            document = DocxDocument(io.BytesIO(file_bytes))
+            parts: list[str] = []
+            content_blocks = (
+                document.iter_inner_content()
+                if hasattr(document, "iter_inner_content")
+                else [*document.paragraphs, *document.tables]
+            )
+            for block in content_blocks:
+                if isinstance(block, DocxTable):
+                    for row in block.rows:
+                        cells: list[str] = []
+                        seen_cells: set[int] = set()
+                        for cell in row.cells:
+                            cell_id = id(cell._tc)
+                            if cell_id in seen_cells:
+                                continue
+                            seen_cells.add(cell_id)
+                            value = " ".join(cell.text.split())
+                            if value:
+                                cells.append(value)
+                        if cells:
+                            parts.append(" | ".join(cells))
+                else:
+                    value = block.text.strip()
+                    if value:
+                        parts.append(value)
+            text = "\n".join(parts).strip()
+            if not text:
+                raise ValueError("В DOCX не найден извлекаемый текст.")
+            return {
+                "name": filename,
+                "text": text,
+                "pages": 1,
+                "extension": extension,
+            }
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"Не удалось обработать DOCX: {exc}") from exc
+
+    raise ValueError("Поддерживаются только файлы .txt, .md, .pdf и .docx.")
 
 
 def process_uploaded_files(files: list[Any] | None) -> tuple[list[dict[str, Any]], list[str]]:
@@ -2379,7 +2621,7 @@ def document_markdown_report(
 
 def normalize_task_status(status: Any) -> str:
     normalized = TASK_STATUS_ALIASES.get(str(status), str(status))
-    return normalized if normalized in TASK_STATUSES else "Задачи"
+    return normalized if normalized in TASK_STATUSES else "К выполнению"
 
 
 def add_task(
@@ -2387,7 +2629,7 @@ def add_task(
     owner: str = "Команда",
     module: str = "Общая работа",
     priority: str = "Средний",
-    status: str = "Задачи",
+    status: str = "К выполнению",
     due_days: int = 7,
     source: str = "Вручную",
 ) -> bool:
@@ -2466,7 +2708,7 @@ def starter_tasks() -> list[dict[str, Any]]:
             "Подготовить презентацию на 10–12 слайдов",
             "Дизайнер/спикер",
             "Защита",
-            "Задачи",
+            "К выполнению",
             "Средний",
             10,
         ),
@@ -2474,7 +2716,7 @@ def starter_tasks() -> list[dict[str, Any]]:
             "Записать демо-видео на 2–3 минуты",
             "Дизайнер/спикер",
             "Защита",
-            "Задачи",
+            "К выполнению",
             "Средний",
             12,
         ),
@@ -2552,6 +2794,22 @@ def starter_knowledge() -> list[dict[str, Any]]:
 
 def file_extension(name: str) -> str:
     return name.rsplit(".", 1)[-1].casefold() if "." in name else ""
+
+
+def russian_file_word(value: int) -> str:
+    value = abs(int(value))
+    if value % 10 == 1 and value % 100 != 11:
+        return "файла"
+    return "файлов"
+
+
+def russian_task_word(value: int) -> str:
+    value = abs(int(value))
+    if value % 10 == 1 and value % 100 != 11:
+        return "задача"
+    if value % 10 in {2, 3, 4} and value % 100 not in {12, 13, 14}:
+        return "задачи"
+    return "задач"
 
 
 def infer_material_category(name: str) -> str:
@@ -2738,7 +2996,7 @@ def task_status_from_command(command_text: str) -> str | None:
     if "в работ" in normalized or "работу" in normalized:
         return "В работе"
     if "в задач" in normalized or "бэклог" in normalized:
-        return "Задачи"
+        return "К выполнению"
     return None
 
 
@@ -2790,7 +3048,7 @@ def parse_smart_command(
     normalized = command.casefold().replace("ё", "е")
     today = today or date.today()
     if not command:
-        return {"action": "unknown", "message": "Введите команду."}
+        return {"action": "unknown", "message": "Введите команду"}
     if "план" in normalized and "недел" in normalized:
         return {"action": "plan_week", "needs_confirmation": False}
     if (
@@ -2964,12 +3222,41 @@ def execute_smart_command(
     action = parsed.get("action")
     tasks = st.session_state.tasks
     if action == "plan_today":
-        items = sorted(
-            [task for task in tasks if task.get("status") != "Готово"],
-            key=lambda task: (task_urgency(task)["rank"], task.get("due_date", "")),
-        )[:7]
+        today = date.today()
+        due_items: list[tuple[date, dict[str, Any]]] = []
+        upcoming_items: list[tuple[date, dict[str, Any]]] = []
+        for task in tasks:
+            if task.get("status") == "Готово":
+                continue
+            try:
+                due_date = date.fromisoformat(str(task.get("due_date", "")))
+            except (TypeError, ValueError):
+                continue
+            if due_date <= today:
+                due_items.append((due_date, task))
+            else:
+                upcoming_items.append((due_date, task))
+        due_items.sort(
+            key=lambda item: (
+                task_urgency(item[1])["rank"],
+                item[0],
+                str(item[1].get("id", "")),
+            )
+        )
+        items = [task for _, task in due_items[:7]]
         if not items:
-            return "На сегодня открытых задач нет.", False
+            if upcoming_items:
+                nearest_date, nearest = min(
+                    upcoming_items,
+                    key=lambda item: (item[0], str(item[1].get("id", ""))),
+                )
+                nearest_label = f"{nearest.get('id', '')} · {nearest.get('title', 'Задача')}"
+                return (
+                    "На сегодня задач нет. Ближайшая: "
+                    f"{nearest_label.strip(' ·')} — {nearest_date.strftime('%d.%m.%Y')}.",
+                    False,
+                )
+            return "На сегодня задач нет. Ближайшая: не запланирована.", False
         plan = "\n".join(
             f"{index}. **{task['id']} · {task['title']}** — "
             f"{task_urgency(task)['label']}, {task.get('owner', 'Команда')}"
@@ -3108,7 +3395,7 @@ def execute_smart_command(
         if not items:
             return "Все задачи завершены.", False
         lines = "\n".join(
-            f"- {task['id']} · {task['title']} · {task.get('status', 'Задачи')}"
+            f"- {task['id']} · {task['title']} · {task.get('status', 'К выполнению')}"
             for task in items[:12]
         )
         return f"Осталось выполнить: {len(items)}.\n\n{lines}", False
@@ -3164,7 +3451,7 @@ def execute_smart_command(
     snapshot = {
         "tasks": copy.deepcopy(tasks),
         "task_counter": st.session_state.task_counter,
-        "label": f"команда {action}",
+        "label": SMART_COMMAND_ACTION_LABELS.get(action, "изменение данных"),
     }
     if action == "reschedule_task":
         task["due_date"] = parsed["due_date"]
@@ -3229,7 +3516,7 @@ def execute_smart_command(
                 owner=task.get("owner", "Команда"),
                 module=task.get("module", "Общая работа"),
                 priority=task.get("priority", "Средний"),
-                status=task.get("status", "Задачи"),
+                status=task.get("status", "К выполнению"),
                 due_days=due_days,
                 source="Smart Commands",
             ):
@@ -3250,7 +3537,7 @@ def initialize_state() -> None:
         "doc_truncated": False,
         "doc_source_files": [],
         "project_profile": {
-            "name": "NormaCheck AI",
+            "name": "ProjectPilot AI",
             "goal": (
                 "Сократить время первичной проверки проектной документации и заранее "
                 "находить пропущенные требования."
@@ -3316,12 +3603,15 @@ def render_document_module(config: LLMConfig) -> None:
     render_step("Шаг 1", "Загрузка")
     files = st.file_uploader(
         "Перетащите файл или выберите",
-        type=["txt", "md", "pdf"],
+        type=["txt", "md", "pdf", "docx"],
         accept_multiple_files=True,
         key="document_uploader",
-        help="До 20 МБ на файл. PDF должен содержать текстовый слой.",
+        help=(
+            "До 20 МБ на файл. PDF должен содержать текстовый слой; "
+            "из DOCX извлекаются абзацы и таблицы."
+        ),
     )
-    st.caption("до 20 МБ · TXT, MD, PDF")
+    st.caption("до 20 МБ · TXT, MD, PDF, DOCX")
 
     if files:
         documents, errors = process_uploaded_files(files)
@@ -3341,7 +3631,10 @@ def render_document_module(config: LLMConfig) -> None:
                     source="Раздел «Документы»",
                     status="Текст извлечён",
                 )
-            st.success(f"Извлечён текст из {len(documents)} файл(ов).")
+            st.success(
+                f"Извлечён текст из {len(documents)} "
+                f"{russian_file_word(len(documents))}."
+            )
             stat_columns = st.columns(3)
             total_pages = sum(doc["pages"] for doc in documents)
             stat_columns[0].metric("Файлов", len(documents))
@@ -3457,16 +3750,6 @@ def render_document_module(config: LLMConfig) -> None:
         max(0, min(100, int(score))) / 100,
         text="Полнота проектной документации",
     )
-    st.markdown(
-        f"""
-        <div class="result-summary">
-            <span class="result-badge info">Комплектность · {score}/100</span>
-            <span class="result-badge error">Критичных · {high_risks}</span>
-            <span class="result-badge warning">Всего рисков · {len(risks)}</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
     st.info(analysis.get("executive_summary", "Краткий вывод не сформирован."))
 
     detail_tabs = st.tabs(["Риски", "Рекомендации", "Вопросы", "Комплектность"])
@@ -3552,7 +3835,8 @@ def render_document_module(config: LLMConfig) -> None:
     )
     with add_tasks_col:
         if st.button(
-            ":material/add_task: Добавить в задачи",
+            "Добавить в задачи",
+            icon=":material/add_task:",
             key="document_risks_to_tasks",
             width="stretch",
         ):
@@ -3571,7 +3855,9 @@ def render_document_module(config: LLMConfig) -> None:
                 ):
                     added += 1
             st.toast(
-                f"Добавлено задач: {added}" if added else "Новые задачи не появились."
+                f"Добавлено {added} {russian_task_word(added)}"
+                if added
+                else "Новые задачи не появились."
             )
 
 
@@ -3794,7 +4080,7 @@ def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
             "Оценивает идею, пользователя, ценность ИИ и готовность MVP к защите.",
         )
     st.info(
-        "Сейчас в форме заполнен демонстрационный проект **NormaCheck AI**. "
+        "Сейчас в форме заполнен демонстрационный проект **ProjectPilot AI**. "
         "Это не результаты ваших документов и не оценка университета. Замените поля "
         "данными своего проекта и нажмите «Оценить проект»."
     )
@@ -4012,7 +4298,11 @@ def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
                 source="Оценка проекта",
             ):
                 added += 1
-        st.toast(f"Добавлено задач: {added}" if added else "Новые задачи не появились.")
+        st.toast(
+            f"Добавлено {added} {russian_task_word(added)}"
+            if added
+            else "Новые задачи не появились."
+        )
 
 
 RU_STOPWORDS = {
@@ -4243,11 +4533,11 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
         if source_action == "Добавить файлы":
             kb_files = st.file_uploader(
                 "Перетащите файл или выберите",
-                type=["txt", "md", "pdf"],
+                type=["txt", "md", "pdf", "docx"],
                 accept_multiple_files=True,
                 key="kb_uploader",
             )
-            st.caption("до 20 МБ · TXT, MD, PDF")
+            st.caption("до 20 МБ · TXT, MD, PDF, DOCX")
             if st.button("Добавить в базу", width="stretch"):
                 documents, errors = process_uploaded_files(kb_files)
                 for error in errors:
@@ -4537,7 +4827,7 @@ def render_material_registry() -> None:
         )
         materials = st.file_uploader(
             "Перетащите материалы проекта или выберите",
-            type=["txt", "md", "pdf", "png", "jpg", "jpeg"],
+            type=["txt", "md", "pdf", "docx", "png", "jpg", "jpeg"],
             accept_multiple_files=True,
             key="project_material_uploader",
         )
@@ -4717,32 +5007,37 @@ def render_smart_commands(config: LLMConfig) -> None:
         width="content",
         key="run_smart_command",
     )
-    if submitted and command.strip():
-        parsed = parse_smart_command(command, st.session_state.tasks)
-        if parsed.get("needs_confirmation"):
-            st.session_state.smart_command_pending = {
-                **parsed,
-                "command": command.strip(),
-                "preview": smart_command_preview(parsed, st.session_state.tasks),
-            }
-        elif parsed.get("action") == "unknown":
-            st.session_state.smart_command_last_result = str(parsed.get("message", ""))
+    if submitted:
+        st.session_state.smart_command_pending = None
+        st.session_state.smart_command_last_result = ""
+        if not command.strip():
+            st.session_state.smart_command_last_result = "Введите команду"
         else:
-            result, changed = execute_smart_command(parsed, config)
-            if changed:
-                st.session_state.smart_command_undo = st.session_state.get(
-                    "smart_command_undo"
-                )
-            st.session_state.smart_command_last_result = result
-            st.session_state.smart_command_history.insert(
-                0,
-                {
+            parsed = parse_smart_command(command, st.session_state.tasks)
+            if parsed.get("needs_confirmation"):
+                st.session_state.smart_command_pending = {
+                    **parsed,
                     "command": command.strip(),
-                    "result": result,
-                    "changed": changed,
-                    "timestamp": datetime.now().strftime("%d.%m.%Y %H:%M"),
-                },
-            )
+                    "preview": smart_command_preview(parsed, st.session_state.tasks),
+                }
+            elif parsed.get("action") == "unknown":
+                st.session_state.smart_command_last_result = str(parsed.get("message", ""))
+            else:
+                result, changed = execute_smart_command(parsed, config)
+                if changed:
+                    st.session_state.smart_command_undo = st.session_state.get(
+                        "smart_command_undo"
+                    )
+                st.session_state.smart_command_last_result = result
+                st.session_state.smart_command_history.insert(
+                    0,
+                    {
+                        "command": command.strip(),
+                        "result": result,
+                        "changed": changed,
+                        "timestamp": datetime.now().strftime("%d.%m.%Y %H:%M"),
+                    },
+                )
         st.rerun()
 
     pending = st.session_state.smart_command_pending
@@ -4776,6 +5071,7 @@ def render_smart_commands(config: LLMConfig) -> None:
                 key="cancel_smart_command",
             ):
                 st.session_state.smart_command_pending = None
+                st.session_state.smart_command_last_result = ""
                 st.rerun()
 
     if st.session_state.smart_command_last_result:
@@ -5083,7 +5379,7 @@ def render_task_editor(tasks: list[dict[str, Any]]) -> None:
                     due_date = pd.to_datetime(due_value).date().isoformat()
                 except Exception:
                     due_date = (date.today() + timedelta(days=7)).isoformat()
-            status = normalize_task_status(row.get("Статус", "Задачи"))
+            status = normalize_task_status(row.get("Статус", "К выполнению"))
             priority = str(row.get("Приоритет", "Средний"))
             updated_tasks.append(
                 {
@@ -5160,9 +5456,9 @@ def render_crm_module() -> None:
     tasks = st.session_state.tasks
 
     with st.container(key="task_header"):
-        heading_column, toolbar_column = st.columns(
-            [5.2, 2.2],
-            gap="medium",
+        heading_column, create_column, view_column = st.columns(
+            [5.2, 1.2, 1.9],
+            gap="small",
             vertical_alignment="center",
         )
         with heading_column:
@@ -5170,36 +5466,30 @@ def render_crm_module() -> None:
                 "Задачи",
                 "Собирает работу из проверок и рекомендаций в единый план проекта.",
             )
-        with toolbar_column:
-            with st.container(
-                key="task_toolbar",
-                horizontal=True,
-                horizontal_alignment="right",
-                vertical_alignment="center",
-                gap="small",
+        with create_column:
+            create_task = st.button(
+                "Задача",
+                icon=":material/add:",
+                type="primary",
+                width="stretch",
+                key="open_new_task_dialog",
+            )
+        with view_column:
+            view = st.segmented_control(
+                "Представление",
+                ["Канбан", "Таблица"],
+                selection_mode="single",
+                default="Канбан",
+                key="crm_view",
+                label_visibility="collapsed",
+                width="stretch",
                 wrap=False,
-            ):
-                create_task = st.button(
-                    ":material/add: Задача",
-                    type="primary",
-                    width="content",
-                    key="open_new_task_dialog",
-                )
-                view = st.segmented_control(
-                    "Представление",
-                    ["Канбан", "Таблица"],
-                    selection_mode="single",
-                    default="Канбан",
-                    key="crm_view",
-                    label_visibility="collapsed",
-                    width="content",
-                    wrap=False,
-                    format_func=lambda value: (
-                        f":material/view_kanban: {value}"
-                        if value == "Канбан"
-                        else f":material/table_rows: {value}"
-                    ),
-                ) or "Канбан"
+                format_func=lambda value: (
+                    f":material/view_kanban: {value}"
+                    if value == "Канбан"
+                    else f":material/table_rows: {value}"
+                ),
+            ) or "Канбан"
 
     if create_task:
         render_new_task_dialog()
@@ -5393,10 +5683,14 @@ def drawing_prompt(
   или «планировка соответствует». В таком случае используй severity="warning".
 - Если норма не подтверждает вывод, используй severity="warning", norm_id="GENERAL".
 - Confidence — целое число 0–100, отражающее только уверенность визуального вывода.
-- Bbox задавай в нормализованных координатах [x1, y1, x2, y2], где 0 — край, 1 — противоположный край.
-- Bbox должен охватывать реальную проблемную область. Если локализация невозможна, верни null.
+- Для каждого замечания обязательно поле "bbox": нормализованные координаты
+  [x1, y1, x2, y2], где 0 — край, 1 — противоположный край, либо null.
+- Bbox должен охватывать реальную проблемную область. Если локализация невозможна,
+  верни "bbox": null; такое замечание показывается с меткой «Без привязки к месту».
 - Не используй один и тот же bbox для разных замечаний.
 - Не называй размер в мм/м, если он не читается на чертеже или не подтверждён масштабом.
+- Если элемент не читается или не показан на изображении, пиши «не обозначены»
+  и не утверждай, что элемента нет в проекте.
 - Итог должен относиться только к выбранному типу проверки.
 - severity="error" допустим только при confidence не ниже 60 и конкретном evidence
   с числом, размером или маркировкой. Иначе используй severity="warning".
@@ -5460,7 +5754,10 @@ def normalize_drawing_analysis(
         raise ValueError("Модель не вернула структурированный результат проверки.")
     if provider is None:
         try:
-            runtime_mode = st.session_state.get("runtime_mode", RUNTIME_MODE_LOCAL)
+            runtime_mode = st.session_state.get(
+                "ai_mode",
+                st.session_state.get("runtime_mode", RUNTIME_MODE_LOCAL),
+            )
         except Exception:
             runtime_mode = RUNTIME_MODE_LOCAL
         is_local_model = str(runtime_mode) == RUNTIME_MODE_LOCAL
@@ -5853,7 +6150,8 @@ def drawing_report_markdown(
                 "",
                 f"**Рекомендация:** {finding.get('recommendation') or '—'}",
                 "",
-                f"**Bbox:** {finding.get('bbox') or 'без локализации'}",
+                f"**Привязка к месту:** "
+                f"{finding.get('bbox') or 'Без привязки к месту'}",
                 "",
             ]
         )
@@ -5878,7 +6176,8 @@ def build_drawing_pdf(
     overlay_image: bytes | Image.Image | None,
     checked_at: date | None = None,
 ) -> bytes:
-    regular_font = next(
+    bundled_font = Path(__file__).resolve().parent / "fonts" / "DejaVuSans.ttf"
+    regular_font = str(bundled_font) if bundled_font.is_file() else next(
         (
             path
             for path in [
@@ -6130,6 +6429,7 @@ def build_drawing_pdf(
             ("Требование", finding.get("requirement")),
             ("Рекомендация", finding.get("recommendation")),
             ("Уверенность ИИ", f"{finding.get('confidence', 0)}%"),
+            ("Привязка к месту", finding.get("bbox") or "Без привязки к месту"),
         ]
         detail_table = Table(
             [
@@ -6179,6 +6479,7 @@ def build_drawing_pdf(
 def render_drawing_card(finding: dict[str, Any]) -> None:
     severity = finding.get("severity", "warning")
     label, color = DRAWING_SEVERITIES.get(severity, DRAWING_SEVERITIES["warning"])
+    location = finding.get("bbox") or "Без привязки к месту"
     st.markdown(
         f"""
         <div class="drawing-card {html.escape(severity)}">
@@ -6203,6 +6504,9 @@ def render_drawing_card(finding: dict[str, Any]) -> None:
             </p>
             <p><strong>Рекомендация:</strong>
                 {html.escape(str(finding.get("recommendation", "—")))}
+            </p>
+            <p><strong>Привязка к месту:</strong>
+                {html.escape(str(location))}
             </p>
         </div>
         """,
@@ -6233,6 +6537,18 @@ def render_drawing_module(config: LLMConfig) -> None:
         "Проверка архитектурного чертежа",
         "Находит замечания на плане и показывает их поверх исходного изображения.",
     )
+    norms_are_demo = (
+        st.session_state.get("drawing_norms_text", DEFAULT_DRAWING_NORMS).strip()
+        == DEFAULT_DRAWING_NORMS.strip()
+    )
+    if norms_are_demo and DEFAULT_DRAWING_NORMS_DEMO:
+        st.markdown(
+            '<div class="demo-note">'
+            f'<span class="demo-badge">{html.escape(DEFAULT_DRAWING_NORMS_BADGE)}</span>'
+            "Перед защитой замените их актуальными официальными пунктами."
+            "</div>",
+            unsafe_allow_html=True,
+        )
     render_step("Шаг 1", "Загрузка чертежа")
     uploaded = st.file_uploader(
         "Перетащите файл или выберите",
@@ -6322,11 +6638,6 @@ def render_drawing_module(config: LLMConfig) -> None:
         scale_confirmed = st.checkbox(
             "На чертеже указан масштаб или единицы измерения",
             key="drawing_scale_confirmed",
-        )
-        st.markdown(
-            '<div class="demo-note">Демонстрационные нормы. '
-            "Перед защитой замените их актуальными официальными пунктами.</div>",
-            unsafe_allow_html=True,
         )
         st.caption(
             "Формат: ДОКУМЕНТ | ПУНКТ | ТРЕБОВАНИЕ | ТИПЫ ЧЕРЕЗ ЗАПЯТУЮ."
@@ -6420,21 +6731,6 @@ def render_drawing_module(config: LLMConfig) -> None:
     score_cols[1].metric("Ошибки", counts["error"])
     score_cols[2].metric("Предупреждения", counts["warning"])
     score_cols[3].metric("Проверено", counts["ok"])
-    st.markdown(
-        f"""
-        <div class="result-summary">
-            <span class="result-badge success">
-                Соответствие · {"—" if analysis_failed else f"{analysis['score']}/100"}
-            </span>
-            <span class="result-badge error">Ошибки · {counts["error"]}</span>
-            <span class="result-badge warning">
-                Предупреждения · {counts["warning"]}
-            </span>
-            <span class="result-badge info">Проверено · {counts["ok"]}</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
     if analysis_failed:
         st.warning(analysis["summary"])
     else:
@@ -6488,8 +6784,6 @@ def render_drawing_module(config: LLMConfig) -> None:
         if filtered_findings:
             for finding in filtered_findings:
                 render_drawing_card(finding)
-                if finding.get("bbox"):
-                    st.caption(f"Локализация bbox: {finding['bbox']}")
         else:
             st.caption("Нет замечаний с выбранным уровнем.")
 
@@ -6516,7 +6810,11 @@ def render_drawing_module(config: LLMConfig) -> None:
         pdf_report = None
         st.error(f"Не удалось сформировать PDF-отчёт: {exc}")
 
-    download_png, download_md, download_pdf, tasks_col = st.columns(4)
+    if pdf_report:
+        download_png, download_md, download_pdf, tasks_col = st.columns(4)
+    else:
+        download_png, download_md, tasks_col = st.columns(3)
+        download_pdf = None
     download_png.download_button(
         "Скачать PNG",
         data=st.session_state.drawing_overlay_bytes or b"",
@@ -6532,17 +6830,18 @@ def render_drawing_module(config: LLMConfig) -> None:
         mime="text/markdown",
         width="stretch",
     )
-    download_pdf.download_button(
-        "Скачать PDF",
-        data=pdf_report or b"",
-        file_name="ai_drawing_checker_report.pdf",
-        mime="application/pdf",
-        width="stretch",
-        disabled=pdf_report is None,
-    )
+    if download_pdf is not None and pdf_report:
+        download_pdf.download_button(
+            "Скачать PDF",
+            data=pdf_report,
+            file_name="ai_drawing_checker_report.pdf",
+            mime="application/pdf",
+            width="stretch",
+        )
     with tasks_col:
         with st.popover(
-            ":material/add_task: Добавить в задачи",
+            "Добавить в задачи",
+            icon=":material/add_task:",
             width="stretch",
             disabled=analysis_failed or not crm_findings,
         ):
@@ -6627,11 +6926,15 @@ def render_drawing_module(config: LLMConfig) -> None:
                                 f"Ответственный: {resolved_owner}. "
                                 f"Срок: {due_date.strftime('%d.%m.%Y')}."
                             )
+                            st.toast(
+                                f"Добавлено {added} {russian_task_word(added)}"
+                            )
                         else:
                             st.info(
                                 "Эти замечания уже есть в CRM. "
                                 "Повторные задачи не создавались."
                             )
+                            st.toast("Новые задачи не появились.")
 
 
 def render_overview(config: LLMConfig) -> None:

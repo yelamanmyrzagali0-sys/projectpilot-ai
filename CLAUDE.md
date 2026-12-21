@@ -216,7 +216,7 @@ provider keys without explicit user action/confirmation.
 `initialize_state` supplies:
 
 - Project profile:
-  - Name: `NormaCheck AI`
+  - Name: `ProjectPilot AI`
   - Goal: reduce initial project-document review time and catch missing requirements.
   - Audience: young architects, engineers, and small design bureaus.
   - Stage: `MVP`

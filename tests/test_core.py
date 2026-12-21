@@ -141,14 +141,15 @@ class MentorAndCrmTests(unittest.TestCase):
         self.assertEqual(app.readiness_metrics([]), (0.0, 0, 0))
 
     def test_legacy_backlog_status_moves_to_tasks(self) -> None:
-        self.assertEqual(app.normalize_task_status("Бэклог"), "Задачи")
+        self.assertEqual(app.normalize_task_status("Бэклог"), "К выполнению")
+        self.assertEqual(app.normalize_task_status("Задачи"), "К выполнению")
         self.assertEqual(app.normalize_task_status("Готово"), "Готово")
 
     def test_overdue_task_is_counted(self) -> None:
         tasks = [
             {
                 "title": "Просроченная",
-                "status": "Задачи",
+                "status": "К выполнению",
                 "priority": "Высокий",
                 "due_date": (date.today() - timedelta(days=1)).isoformat(),
             }
@@ -161,11 +162,11 @@ class MentorAndCrmTests(unittest.TestCase):
     def test_assistant_can_mark_one_task_done(self) -> None:
         tasks = [
             {"id": "T-001", "title": "Первая", "status": "В работе"},
-            {"id": "T-002", "title": "Вторая", "status": "Задачи"},
+            {"id": "T-002", "title": "Вторая", "status": "К выполнению"},
         ]
         updated = app.set_task_status(tasks, "T-001", "Готово")
         self.assertEqual(updated[0]["status"], "Готово")
-        self.assertEqual(updated[1]["status"], "Задачи")
+        self.assertEqual(updated[1]["status"], "К выполнению")
         self.assertEqual(tasks[0]["status"], "В работе")
 
     def test_assistant_ignores_unknown_task_and_status(self) -> None:

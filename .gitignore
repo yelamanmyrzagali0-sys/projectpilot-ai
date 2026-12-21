@@ -4,3 +4,11 @@ __pycache__/
 .venv/
 venv/
 *.pyc
+.DS_Store
+*.zip
+*.bundle
+ProjectPilot-AI-university-submission-*/
+ProjectPilot-AI-Platform-Review.docx
+platform_data_inventory.json
+output/docx/
+output/pdf/

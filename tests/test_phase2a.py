@@ -68,13 +68,13 @@ class ConfigValueTests(unittest.TestCase):
         with clean_env(), fake_secrets():
             openai_model = app.default_model_for("OpenAI")
             anthropic_model = app.default_model_for("Anthropic")
-        self.assertNotEqual(openai_model, "gpt-4.1-mini")
+        self.assertEqual(openai_model, app.ALLOWED_MODELS[0])
         self.assertNotEqual(anthropic_model, "claude-sonnet-4-20250514")
         self.assertEqual(anthropic_model, app.DEFAULT_CLOUD_MODELS["Anthropic"])
 
     def test_model_read_from_secrets(self) -> None:
         with clean_env(), fake_secrets(OPENAI_MODEL="custom-openai", OLLAMA_MODEL="llava"):
-            self.assertEqual(app.default_model_for("OpenAI"), "custom-openai")
+            self.assertEqual(app.default_model_for("OpenAI"), app.ALLOWED_MODELS[0])
             self.assertEqual(app.default_model_for("Ollama"), "llava")
 
     def test_secret_available_uses_same_reader(self) -> None:
@@ -112,12 +112,14 @@ class RuntimeDefaultTests(unittest.TestCase):
     def test_defaults_applied_to_fresh_session(self) -> None:
         state: dict[str, str] = {}
         app.apply_runtime_defaults(state, {"OpenAI": FAKE_KEY})
+        self.assertEqual(state["ai_mode"], app.RUNTIME_MODE_CLOUD)
         self.assertEqual(state["runtime_mode"], app.RUNTIME_MODE_CLOUD)
         self.assertEqual(state["cloud_provider"], "OpenAI")
 
     def test_explicit_user_choice_is_not_overridden(self) -> None:
         state = {"runtime_mode": app.RUNTIME_MODE_LOCAL, "cloud_provider": "Anthropic (Claude)"}
         app.apply_runtime_defaults(state, {"OpenAI": FAKE_KEY})
+        self.assertEqual(state["ai_mode"], app.RUNTIME_MODE_LOCAL)
         self.assertEqual(state["runtime_mode"], app.RUNTIME_MODE_LOCAL)
         self.assertEqual(state["cloud_provider"], "Anthropic (Claude)")
 

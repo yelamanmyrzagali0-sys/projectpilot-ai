@@ -43,7 +43,7 @@ class NavigationAppTests(unittest.TestCase):
         at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
         self.open_sidebar_section(at, app.TASKS_SECTION)
         page_markdown = "\n".join(item.value for item in at.markdown)
-        self.assertIn("Задачи ·", page_markdown)
+        self.assertIn("К выполнению ·", page_markdown)
         self.assertNotIn("Бэклог ·", page_markdown)
         self.assertFalse([item.message for item in at.exception])
 
