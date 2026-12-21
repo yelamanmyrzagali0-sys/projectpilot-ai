@@ -4327,7 +4327,6 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
             "Найти ответ",
             type="primary",
             width="stretch",
-            disabled=not question.strip(),
         )
     with summary_column:
         make_summary = st.button(
@@ -4716,7 +4715,6 @@ def render_smart_commands(config: LLMConfig) -> None:
         "Выполнить команду",
         type="primary",
         width="content",
-        disabled=not command.strip(),
         key="run_smart_command",
     )
     if submitted and command.strip():

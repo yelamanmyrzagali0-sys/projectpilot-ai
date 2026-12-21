@@ -47,6 +47,21 @@ class NavigationAppTests(unittest.TestCase):
         self.assertNotIn("Бэклог ·", page_markdown)
         self.assertFalse([item.message for item in at.exception])
 
+    def test_assistant_action_buttons_work_without_field_blur(self) -> None:
+        at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+        self.open_sidebar_section(at, app.AI_ASSISTANT_SECTION)
+        answer_button = next(
+            button for button in at.button if button.label == "Найти ответ"
+        )
+        self.assertFalse(answer_button.disabled)
+
+        at.segmented_control[0].set_value("Smart Commands").run()
+        command_button = next(
+            button for button in at.button if button.label == "Выполнить команду"
+        )
+        self.assertFalse(command_button.disabled)
+        self.assertFalse([item.message for item in at.exception])
+
 
 if __name__ == "__main__":
     unittest.main()
