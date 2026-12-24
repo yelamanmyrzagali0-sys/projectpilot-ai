@@ -218,6 +218,7 @@ MEMBER_ROLES = (
     ROLE_AI_ENGINEER,
     ROLE_PROTOTYPE_DEVELOPER,
 )
+ASSIGNABLE_ROLES = (*MEMBER_ROLES, ROLE_CAPTAIN)
 ROLE_LABELS = {
     ROLE_CAPTAIN: "Жоба жетекшісі",
     ROLE_DESIGNER: "Дизайнер және байланымашы",
@@ -411,10 +412,10 @@ def create_user(
     if count_users(db_path) == 0:
         normalized_role = ROLE_CAPTAIN
         selected_permissions = list(SECTION_OPTIONS)
-    elif requested_role == ROLE_CAPTAIN:
-        raise ValueError("Жоба жетекшісі уже создан. Выберите роль участника.")
     else:
         normalized_role = requested_role
+        if normalized_role == ROLE_CAPTAIN:
+            selected_permissions = list(SECTION_OPTIONS)
     if normalized_role != ROLE_CAPTAIN and not selected_permissions:
         raise ValueError("Выберите хотя бы один раздел для доступа.")
     salt_hex, password_hash = hash_password(validated_password)
@@ -545,13 +546,23 @@ def update_user_role(
     user = get_user_by_id(user_id, db_path)
     if user is None or user["role"] == ROLE_CAPTAIN:
         return False
-    if role not in MEMBER_ROLES:
-        raise ValueError("Для участника доступны только роли команды.")
+    if role not in ASSIGNABLE_ROLES:
+        raise ValueError("Выберите роль из списка команды.")
     with auth_connection(db_path) as connection:
-        connection.execute(
-            "UPDATE users SET role = ? WHERE id = ?",
-            (role, int(user_id)),
-        )
+        if role == ROLE_CAPTAIN:
+            connection.execute(
+                "UPDATE users SET role = ?, permissions = ? WHERE id = ?",
+                (
+                    ROLE_CAPTAIN,
+                    json.dumps(list(SECTION_OPTIONS), ensure_ascii=False),
+                    int(user_id),
+                ),
+            )
+        else:
+            connection.execute(
+                "UPDATE users SET role = ? WHERE id = ?",
+                (role, int(user_id)),
+            )
     return True
 
 
@@ -3025,9 +3036,10 @@ def render_team_admin_module(user: dict[str, Any]) -> None:
             )
             role = st.selectbox(
                 "Роль",
-                MEMBER_ROLES,
+                ASSIGNABLE_ROLES,
                 format_func=lambda value: ROLE_LABELS[value],
                 key="new_member_role",
+                help="Жоба жетекшісі получает полный доступ и права администратора.",
             )
             st.markdown("**Доступные разделы**")
             zone_columns = st.columns(3)
@@ -3076,14 +3088,15 @@ def render_team_admin_module(user: dict[str, Any]) -> None:
                 "Выберите роль и отметьте разделы, которые будут доступны участнику."
             )
             current_role = (
-                member["role"] if member["role"] in MEMBER_ROLES else ROLE_MEMBER
+                member["role"] if member["role"] in ASSIGNABLE_ROLES else ROLE_MEMBER
             )
             new_role = st.selectbox(
                 "Роль",
-                MEMBER_ROLES,
-                index=MEMBER_ROLES.index(current_role),
+                ASSIGNABLE_ROLES,
+                index=ASSIGNABLE_ROLES.index(current_role),
                 format_func=lambda value: ROLE_LABELS[value],
                 key=f"member_role_{member['id']}",
+                help="Жоба жетекшісі получает полный доступ и права администратора.",
             )
             zone_columns = st.columns(3)
             updated_sections: list[str] = []

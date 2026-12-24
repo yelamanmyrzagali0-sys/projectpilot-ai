@@ -82,13 +82,16 @@ class AuthStorageTests(unittest.TestCase):
             app.ROLE_AI_ENGINEER,
         )
         self.assertFalse(app.update_user_role(captain["id"], app.ROLE_DESIGNER))
-        with self.assertRaises(ValueError):
-            app.create_user(
-                email="second-lead@example.com",
-                password="CaptainPass123",
-                role=app.ROLE_CAPTAIN,
-                permissions=list(app.SECTION_OPTIONS),
-            )
+        second_lead = app.create_user(
+            email="second-lead@example.com",
+            password="CaptainPass123",
+            role=app.ROLE_CAPTAIN,
+            permissions=[app.DOCUMENT_SECTION],
+        )
+        self.assertEqual(second_lead["role"], app.ROLE_CAPTAIN)
+        self.assertEqual(second_lead["permissions"], list(app.SECTION_OPTIONS))
+        self.assertTrue(app.user_can_access(app.ADMIN_SECTION, second_lead))
+        self.assertIn(app.ROLE_CAPTAIN, app.ASSIGNABLE_ROLES)
 
     def test_password_is_hashed_and_authentication_works(self) -> None:
         app.create_user(
@@ -200,6 +203,11 @@ class MemberAccessAppTests(AuthenticatedAppTestCase):
             item for item in at.sidebar.button if item.label == app.ADMIN_SECTION
         ).click().run()
         self.assertFalse([item.message for item in at.exception])
+        role_select = next(
+            item for item in at.selectbox if item.key == "new_member_role"
+        )
+        self.assertEqual(len(role_select.options), 4)
+        self.assertIn("Жоба жетекшісі", role_select.options)
         at.text_input(key="new_member_email").input("member@example.com")
         at.text_input(key="new_member_password").input("MemberPass123")
         at.checkbox(key="new_member_zone_1").check()
@@ -236,6 +244,39 @@ class MemberAccessAppTests(AuthenticatedAppTestCase):
         self.assertTrue(app.user_can_access(app.ADMIN_SECTION, captain))
         self.assertTrue(app.user_can_access(app.DRAWING_SECTION, member))
         self.assertFalse(app.user_can_access(app.DOCUMENT_SECTION, member))
+
+    def test_created_project_lead_gets_team_section(self) -> None:
+        at = self.new_app()
+        next(
+            item for item in at.sidebar.button if item.label == app.ADMIN_SECTION
+        ).click().run()
+        role_select = next(
+            item for item in at.selectbox if item.key == "new_member_role"
+        )
+        role_select.set_value(app.ROLE_CAPTAIN)
+        at.text_input(key="new_member_email").input("lead2@example.com")
+        at.text_input(key="new_member_password").input("SecondLead123")
+        next(item for item in at.button if item.label == "Добавить").click().run()
+        self.assertFalse([item.message for item in at.exception])
+
+        next(item for item in at.button if item.label == "Выйти").click().run()
+        self.login(at, "lead2@example.com", "SecondLead123")
+        navigation = [
+            item.label
+            for item in at.sidebar.button
+            if item.label in {*app.SECTION_OPTIONS, app.ADMIN_SECTION}
+        ]
+        self.assertIn(app.ADMIN_SECTION, navigation)
+        self.assertEqual(len(navigation), len(app.SECTION_OPTIONS) + 1)
+
+        next(
+            item for item in at.sidebar.button if item.label == app.ADMIN_SECTION
+        ).click().run()
+        self.assertIn(
+            "Добавить участника",
+            "\n".join(item.value for item in at.markdown),
+        )
+        self.assertFalse([item.message for item in at.exception])
 
 
 if __name__ == "__main__":
