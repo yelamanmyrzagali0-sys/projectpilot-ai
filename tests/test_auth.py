@@ -11,7 +11,12 @@ from unittest import mock
 from streamlit.testing.v1 import AppTest
 
 import app
-from auth_support import APP_PATH, AuthenticatedAppTestCase
+from auth_support import (
+    APP_PATH,
+    AuthenticatedAppTestCase,
+    CAPTAIN_EMAIL,
+    CAPTAIN_PASSWORD,
+)
 
 
 class AuthStorageTests(unittest.TestCase):
@@ -171,6 +176,26 @@ class AuthStorageTests(unittest.TestCase):
                 permissions=[],
             )
 
+    def test_knowledge_documents_persist_and_are_deduplicated(self) -> None:
+        document = {
+            "id": "upload-test123",
+            "title": "Паспорт_команды.md",
+            "tags": "паспорт команда",
+            "content": "Құрмантай Ұлдана — Прототип әзірлеушісі.",
+            "extension": "md",
+        }
+        self.assertTrue(app.save_knowledge_document(document, created_by=1))
+        self.assertFalse(app.save_knowledge_document(document, created_by=1))
+        saved = app.list_persisted_knowledge_docs()
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["title"], "Паспорт_команды.md")
+        self.assertFalse(saved[0]["builtin"])
+        all_documents = app.load_team_knowledge_docs()
+        self.assertEqual(len(all_documents), len(app.starter_knowledge()) + 1)
+        self.assertTrue(any(doc["title"] == "Паспорт_команды.md" for doc in all_documents))
+        self.assertEqual(app.delete_custom_knowledge_docs(), 1)
+        self.assertEqual(app.list_persisted_knowledge_docs(), [])
+
 
 class AuthAppTests(unittest.TestCase):
     def test_first_launch_bootstraps_captain(self) -> None:
@@ -277,6 +302,38 @@ class MemberAccessAppTests(AuthenticatedAppTestCase):
             "\n".join(item.value for item in at.markdown),
         )
         self.assertFalse([item.message for item in at.exception])
+
+
+class KnowledgePersistenceAppTests(AuthenticatedAppTestCase):
+    def test_knowledge_note_survives_logout_and_login(self) -> None:
+        at = self.new_app()
+        next(
+            item for item in at.sidebar.button if item.label == app.AI_ASSISTANT_SECTION
+        ).click().run()
+        next(
+            item for item in at.radio if item.key == "knowledge_source_action"
+        ).set_value("Заметка").run()
+        at.text_input(key="kb_note_title").input("Паспорт команды")
+        at.text_area(key="kb_note_text").input(
+            "Құрмантай Ұлдана — Прототип әзірлеушісі, отвечает за прототип."
+        )
+        next(item for item in at.button if item.key == "kb_save_note").click().run()
+        self.assertFalse([item.message for item in at.exception])
+        self.assertTrue(
+            any(
+                doc.get("title") == "Паспорт команды"
+                for doc in at.session_state.knowledge_docs
+            )
+        )
+
+        next(item for item in at.button if item.key == "profile_logout_button").click().run()
+        self.login(at, CAPTAIN_EMAIL, CAPTAIN_PASSWORD)
+        self.assertTrue(
+            any(
+                doc.get("title") == "Паспорт команды"
+                for doc in at.session_state.knowledge_docs
+            )
+        )
 
 
 if __name__ == "__main__":

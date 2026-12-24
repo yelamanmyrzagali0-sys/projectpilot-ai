@@ -268,6 +268,20 @@ def ensure_auth_database(db_path: Path | str | None = None) -> None:
             )
             """
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge_documents (
+                id TEXT PRIMARY KEY,
+                hash TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                tags TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL,
+                extension TEXT NOT NULL DEFAULT 'md',
+                created_by INTEGER,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
 
 
 def normalize_email(value: str) -> str:
@@ -4028,6 +4042,86 @@ def starter_knowledge() -> list[dict[str, Any]]:
     ]
 
 
+def list_persisted_knowledge_docs(
+    db_path: Path | str | None = None,
+) -> list[dict[str, Any]]:
+    ensure_auth_database(db_path)
+    with auth_connection(db_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT id, hash, title, tags, content, extension, created_by, created_at
+            FROM knowledge_documents
+            ORDER BY created_at, id
+            """
+        ).fetchall()
+    return [
+        {
+            "id": str(row["id"]),
+            "hash": str(row["hash"]),
+            "title": str(row["title"]),
+            "tags": str(row["tags"]),
+            "content": str(row["content"]),
+            "extension": str(row["extension"]),
+            "builtin": False,
+            "created_by": row["created_by"],
+            "created_at": str(row["created_at"]),
+        }
+        for row in rows
+    ]
+
+
+def save_knowledge_document(
+    document: dict[str, Any],
+    created_by: int | None = None,
+    db_path: Path | str | None = None,
+) -> bool:
+    ensure_auth_database(db_path)
+    content = str(document.get("content", "")).strip()
+    title = str(document.get("title", "")).strip()
+    if not content or not title:
+        return False
+    digest = str(document.get("hash", "")).strip()
+    if not digest:
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    document_id = str(document.get("id", "")).strip() or f"upload-{digest[:10]}"
+    try:
+        with auth_connection(db_path) as connection:
+            cursor = connection.execute(
+                """
+                INSERT OR IGNORE INTO knowledge_documents (
+                    id, hash, title, tags, content, extension, created_by, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    document_id,
+                    digest,
+                    title,
+                    str(document.get("tags", "")).strip(),
+                    content,
+                    str(document.get("extension", "md")).strip() or "md",
+                    int(created_by) if created_by is not None else None,
+                    datetime.now().isoformat(timespec="seconds"),
+                ),
+            )
+            return cursor.rowcount > 0
+    except sqlite3.IntegrityError:
+        return False
+
+
+def delete_custom_knowledge_docs(
+    db_path: Path | str | None = None,
+) -> int:
+    ensure_auth_database(db_path)
+    with auth_connection(db_path) as connection:
+        cursor = connection.execute("DELETE FROM knowledge_documents")
+        return max(0, int(cursor.rowcount))
+
+
+def load_team_knowledge_docs() -> list[dict[str, Any]]:
+    return [*starter_knowledge(), *list_persisted_knowledge_docs()]
+
+
 def file_extension(name: str) -> str:
     return name.rsplit(".", 1)[-1].casefold() if "." in name else ""
 
@@ -4802,7 +4896,7 @@ def initialize_state() -> None:
         "task_counter": 6,
         "task_highlight_id": "",
         "task_highlight_nonce": 0,
-        "knowledge_docs": starter_knowledge(),
+        "knowledge_docs": load_team_knowledge_docs(),
         "drawing_norms_text": DEFAULT_DRAWING_NORMS,
         "drawing_analysis": None,
         "drawing_overlay_bytes": None,
@@ -5933,17 +6027,22 @@ def save_answer_as_note(content: str) -> bool:
     digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
     if any(document.get("hash") == digest for document in st.session_state.knowledge_docs):
         return False
-    st.session_state.knowledge_docs.append(
-        {
-            "id": f"saved-{digest[:10]}",
-            "hash": digest,
-            "title": f"Сохранённый ответ · {datetime.now().strftime('%d.%m.%Y %H:%M')}",
-            "tags": "сохранённый ответ проект решение",
-            "content": content,
-            "extension": "md",
-            "builtin": False,
-        }
-    )
+    current_user = get_current_user()
+    document = {
+        "id": f"saved-{digest[:10]}",
+        "hash": digest,
+        "title": f"Сохранённый ответ · {datetime.now().strftime('%d.%m.%Y %H:%M')}",
+        "tags": "сохранённый ответ проект решение",
+        "content": content,
+        "extension": "md",
+        "builtin": False,
+    }
+    if not save_knowledge_document(
+        document,
+        created_by=current_user["id"] if current_user else None,
+    ):
+        return False
+    st.session_state.knowledge_docs.append(document)
     register_project_material(
         f"Сохранённый ответ · {datetime.now().strftime('%d.%m.%Y %H:%M')}",
         KNOWLEDGE_CATEGORY,
@@ -6035,26 +6134,26 @@ def render_knowledge_sources_panel() -> None:
                     for error in errors:
                         st.error(error)
                     added = 0
+                    current_user = get_current_user()
                     for document in parsed_documents:
                         digest = hashlib.sha256(
                             document["text"].encode("utf-8")
                         ).hexdigest()
-                        if any(
-                            item.get("hash") == digest
-                            for item in st.session_state.knowledge_docs
+                        new_document = {
+                            "id": f"upload-{digest[:10]}",
+                            "hash": digest,
+                            "title": document["name"],
+                            "tags": "загруженный источник регламент расписание",
+                            "content": document["text"],
+                            "extension": file_extension(document["name"]),
+                            "builtin": False,
+                        }
+                        if not save_knowledge_document(
+                            new_document,
+                            created_by=current_user["id"] if current_user else None,
                         ):
                             continue
-                        st.session_state.knowledge_docs.append(
-                            {
-                                "id": f"upload-{digest[:10]}",
-                                "hash": digest,
-                                "title": document["name"],
-                                "tags": "загруженный источник регламент расписание",
-                                "content": document["text"],
-                                "extension": file_extension(document["name"]),
-                                "builtin": False,
-                            }
-                        )
+                        st.session_state.knowledge_docs.append(new_document)
                         register_project_material(
                             document["name"],
                             KNOWLEDGE_CATEGORY,
@@ -6067,6 +6166,8 @@ def render_knowledge_sources_panel() -> None:
                         if added
                         else "Дубликатов не добавлено."
                     )
+                    if added:
+                        st.rerun()
             elif source_action == "Заметка":
                 note_title = st.text_input("Название", key="kb_note_title")
                 note_tags = st.text_input(
@@ -6080,19 +6181,26 @@ def render_knowledge_sources_panel() -> None:
                         st.error("Укажите название и текст.")
                     else:
                         digest = hashlib.sha256(
-                            note_text.encode("utf-8")
-                        ).hexdigest()[:10]
+                            note_text.strip().encode("utf-8")
+                        ).hexdigest()
                         note_title_value = note_title.strip()
-                        st.session_state.knowledge_docs.append(
-                            {
-                                "id": f"note-{digest}",
-                                "title": note_title_value,
-                                "tags": note_tags.strip(),
-                                "content": note_text.strip(),
-                                "extension": "md",
-                                "builtin": False,
-                            }
-                        )
+                        new_document = {
+                            "id": f"note-{digest[:10]}",
+                            "hash": digest,
+                            "title": note_title_value,
+                            "tags": note_tags.strip(),
+                            "content": note_text.strip(),
+                            "extension": "md",
+                            "builtin": False,
+                        }
+                        current_user = get_current_user()
+                        if not save_knowledge_document(
+                            new_document,
+                            created_by=current_user["id"] if current_user else None,
+                        ):
+                            st.toast("Такая заметка уже существует.")
+                            return
+                        st.session_state.knowledge_docs.append(new_document)
                         register_project_material(
                             note_title_value,
                             KNOWLEDGE_CATEGORY,
@@ -6100,18 +6208,24 @@ def render_knowledge_sources_panel() -> None:
                             status="Сохранён в базе",
                         )
                         st.toast("Заметка добавлена.")
+                        st.rerun()
             else:
                 for document in st.session_state.knowledge_docs:
                     if not document.get("builtin"):
                         st.markdown(f"- {document['title']}")
-                if st.button("Удалить", width="content", key="kb_delete_custom"):
-                    st.session_state.knowledge_docs = [
-                        document
-                        for document in st.session_state.knowledge_docs
-                        if document.get("builtin")
-                    ]
-                    st.toast("Пользовательские материалы удалены.")
-                    st.rerun()
+                current_user = get_current_user()
+                if current_user and current_user.get("role") == ROLE_CAPTAIN:
+                    if st.button("Удалить", width="content", key="kb_delete_custom"):
+                        delete_custom_knowledge_docs()
+                        st.session_state.knowledge_docs = [
+                            document
+                            for document in st.session_state.knowledge_docs
+                            if document.get("builtin")
+                        ]
+                        st.toast("Пользовательские материалы удалены.")
+                        st.rerun()
+                else:
+                    st.caption("Удалять общие источники может только Жоба жетекшісі.")
 
 
 def render_embedded_student_chat(config: LLMConfig) -> None:
@@ -6323,21 +6437,24 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                 for error in errors:
                     st.error(error)
                 added = 0
+                current_user = get_current_user()
                 for document in documents:
                     digest = hashlib.sha256(document["text"].encode("utf-8")).hexdigest()
-                    if any(item.get("hash") == digest for item in st.session_state.knowledge_docs):
+                    new_document = {
+                        "id": f"upload-{digest[:10]}",
+                        "hash": digest,
+                        "title": document["name"],
+                        "tags": "загруженный источник регламент расписание",
+                        "content": document["text"],
+                        "extension": file_extension(document["name"]),
+                        "builtin": False,
+                    }
+                    if not save_knowledge_document(
+                        new_document,
+                        created_by=current_user["id"] if current_user else None,
+                    ):
                         continue
-                    st.session_state.knowledge_docs.append(
-                        {
-                            "id": f"upload-{digest[:10]}",
-                            "hash": digest,
-                            "title": document["name"],
-                            "tags": "загруженный источник регламент расписание",
-                            "content": document["text"],
-                            "extension": file_extension(document["name"]),
-                            "builtin": False,
-                        }
-                    )
+                    st.session_state.knowledge_docs.append(new_document)
                     register_project_material(
                         document["name"],
                         KNOWLEDGE_CATEGORY,
@@ -6346,6 +6463,8 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                     )
                     added += 1
                 st.toast(f"Добавлено источников: {added}" if added else "Дубликатов не добавлено.")
+                if added:
+                    st.rerun()
 
         elif source_action == "Добавить заметку":
             note_title = st.text_input("Название", key="kb_note_title")
@@ -6359,18 +6478,25 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                 if not note_title.strip() or not note_text.strip():
                     st.error("Укажите название и текст заметки.")
                 else:
-                    digest = hashlib.sha256(note_text.encode("utf-8")).hexdigest()[:10]
+                    digest = hashlib.sha256(note_text.strip().encode("utf-8")).hexdigest()
                     note_title_value = note_title.strip()
-                    st.session_state.knowledge_docs.append(
-                        {
-                            "id": f"note-{digest}",
-                            "title": note_title_value,
-                            "tags": note_tags.strip(),
-                            "content": note_text.strip(),
-                            "extension": "md",
-                            "builtin": False,
-                        }
-                    )
+                    new_document = {
+                        "id": f"note-{digest[:10]}",
+                        "hash": digest,
+                        "title": note_title_value,
+                        "tags": note_tags.strip(),
+                        "content": note_text.strip(),
+                        "extension": "md",
+                        "builtin": False,
+                    }
+                    current_user = get_current_user()
+                    if not save_knowledge_document(
+                        new_document,
+                        created_by=current_user["id"] if current_user else None,
+                    ):
+                        st.toast("Такая заметка уже существует.")
+                        return
+                    st.session_state.knowledge_docs.append(new_document)
                     register_project_material(
                         note_title_value,
                         KNOWLEDGE_CATEGORY,
@@ -6378,18 +6504,22 @@ def render_student_module(config: LLMConfig, show_header: bool = True) -> None:
                         status="Сохранён в базе",
                     )
                     st.toast("Заметка добавлена.")
+                    st.rerun()
 
         else:
             for document in st.session_state.knowledge_docs:
                 badge = "встроенный" if document.get("builtin") else "пользовательский"
                 st.markdown(f"- **{document['title']}** · {badge}")
-            if st.button("Удалить", width="content"):
-                st.session_state.knowledge_docs = [
-                    document
-                    for document in st.session_state.knowledge_docs
-                    if document.get("builtin")
-                ]
-                st.toast("Пользовательские материалы удалены.")
+            current_user = get_current_user()
+            if current_user and current_user.get("role") == ROLE_CAPTAIN:
+                if st.button("Удалить", width="content"):
+                    delete_custom_knowledge_docs()
+                    st.session_state.knowledge_docs = [
+                        document
+                        for document in st.session_state.knowledge_docs
+                        if document.get("builtin")
+                    ]
+                    st.toast("Пользовательские материалы удалены.")
 
     ask_column, summary_column, terms_column = st.columns(3, gap="small")
     with ask_column:
@@ -9024,6 +9154,7 @@ def main() -> None:
         return
 
     initialize_state()
+    st.session_state.knowledge_docs = load_team_knowledge_docs()
     allowed_sections = allowed_sections_for(user)
     if not allowed_sections:
         st.session_state.active_section = HOME_SECTION
