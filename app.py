@@ -3,11 +3,14 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import hmac
 import html
 import io
 import json
 import os
 import re
+import secrets
+import sqlite3
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -175,6 +178,7 @@ DOCUMENT_SECTION = "Документы"
 DRAWING_SECTION = "Чертежи"
 TASKS_SECTION = "Задачи"
 AI_ASSISTANT_SECTION = "ИИ-помощник"
+ADMIN_SECTION = "Команда"
 MENTOR_SECTION = "Ментор"
 KNOWLEDGE_SECTION = "База знаний"
 KNOWLEDGE_CATEGORY = "База знаний"
@@ -197,6 +201,35 @@ SECTION_ICON_NAMES = {
     TASKS_SECTION: "task_alt",
     AI_ASSISTANT_SECTION: "auto_awesome",
 }
+ADMIN_ICON_NAME = "group"
+ROLE_CAPTAIN = "captain"
+ROLE_DESIGNER = "designer"
+ROLE_AI_ENGINEER = "ai_engineer"
+ROLE_PROTOTYPE_DEVELOPER = "prototype_developer"
+ROLE_MEMBER = ROLE_PROTOTYPE_DEVELOPER
+TEAM_ROLES = (
+    ROLE_CAPTAIN,
+    ROLE_DESIGNER,
+    ROLE_AI_ENGINEER,
+    ROLE_PROTOTYPE_DEVELOPER,
+)
+MEMBER_ROLES = (
+    ROLE_DESIGNER,
+    ROLE_AI_ENGINEER,
+    ROLE_PROTOTYPE_DEVELOPER,
+)
+ROLE_LABELS = {
+    ROLE_CAPTAIN: "Жоба жетекшісі",
+    ROLE_DESIGNER: "Дизайнер және байланымашы",
+    ROLE_AI_ENGINEER: "ЖИ инженері және деректер талдаушысы",
+    ROLE_PROTOTYPE_DEVELOPER: "Прототип әзірлеушісі",
+}
+AUTH_DB_ENV = "PROJECTPILOT_AUTH_DB"
+DEFAULT_AUTH_DB_PATH = (
+    Path(__file__).resolve().parent / "data" / "projectpilot_auth.sqlite3"
+)
+AUTH_SEED_PATH = Path(__file__).resolve().parent / "data" / "auth_seed.json"
+PBKDF2_ITERATIONS = 210_000
 LEGACY_SECTION_MAP = {
     "\U0001f3e0 Главная": HOME_SECTION,
     "\U0001f4c4 Документы": DOCUMENT_SECTION,
@@ -205,6 +238,394 @@ LEGACY_SECTION_MAP = {
     "\U0001f4da База знаний": AI_ASSISTANT_SECTION,
     "\u2705 Задачи": TASKS_SECTION,
 }
+
+
+def auth_db_path() -> Path:
+    return Path(os.getenv(AUTH_DB_ENV, str(DEFAULT_AUTH_DB_PATH)))
+
+
+def auth_connection(db_path: Path | str | None = None) -> sqlite3.Connection:
+    path = Path(db_path) if db_path is not None else auth_db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(str(path), timeout=10)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def ensure_auth_database(db_path: Path | str | None = None) -> None:
+    with auth_connection(db_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                password_salt TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'member',
+                permissions TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+
+
+def normalize_email(value: str) -> str:
+    return value.strip().lower()
+
+
+def validate_email(value: str) -> str:
+    email = normalize_email(value)
+    if (
+        not email
+        or len(email) > 254
+        or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
+    ):
+        raise ValueError("Укажите корректный email.")
+    return email
+
+
+def validate_new_password(value: str) -> str:
+    password = value or ""
+    if len(password) < 8:
+        raise ValueError("Пароль должен содержать минимум 8 символов.")
+    if len(password) > 256:
+        raise ValueError("Пароль слишком длинный.")
+    return password
+
+
+def normalize_permissions(values: Any) -> list[str]:
+    if not isinstance(values, (list, tuple, set)):
+        return []
+    return [
+        section
+        for section in SECTION_OPTIONS
+        if any(section == value for value in values)
+    ]
+
+
+def hash_password(
+    password: str,
+    iterations: int = PBKDF2_ITERATIONS,
+) -> tuple[str, str]:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt,
+        iterations,
+    )
+    return salt.hex(), f"pbkdf2_sha256${iterations}${digest.hex()}"
+
+
+def verify_password(password: str, salt_hex: str, stored_hash: str) -> bool:
+    try:
+        algorithm, iterations_text, digest_hex = stored_hash.split("$", 2)
+        iterations = int(iterations_text)
+        salt = bytes.fromhex(salt_hex)
+    except (TypeError, ValueError):
+        return False
+    if algorithm != "pbkdf2_sha256" or iterations <= 0:
+        return False
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        (password or "").encode("utf-8"),
+        salt,
+        iterations,
+    )
+    return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+def _safe_user(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    try:
+        permissions = normalize_permissions(json.loads(row["permissions"] or "[]"))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        permissions = []
+    role = str(row["role"] or "")
+    if role == "member":
+        role = ROLE_PROTOTYPE_DEVELOPER
+    if role not in TEAM_ROLES:
+        role = ROLE_PROTOTYPE_DEVELOPER
+    if role == ROLE_CAPTAIN:
+        permissions = list(SECTION_OPTIONS)
+    return {
+        "id": int(row["id"]),
+        "email": str(row["email"]),
+        "role": role,
+        "permissions": permissions,
+        "created_at": str(row["created_at"]),
+    }
+
+
+def count_users(db_path: Path | str | None = None) -> int:
+    ensure_auth_database(db_path)
+    with auth_connection(db_path) as connection:
+        return int(connection.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+
+
+def list_users(db_path: Path | str | None = None) -> list[dict[str, Any]]:
+    ensure_auth_database(db_path)
+    with auth_connection(db_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT id, email, role, permissions, created_at
+            FROM users
+            ORDER BY CASE role WHEN 'captain' THEN 0 ELSE 1 END, email COLLATE NOCASE
+            """
+        ).fetchall()
+    return [user for row in rows if (user := _safe_user(row)) is not None]
+
+
+def get_user_by_id(
+    user_id: int,
+    db_path: Path | str | None = None,
+) -> dict[str, Any] | None:
+    ensure_auth_database(db_path)
+    with auth_connection(db_path) as connection:
+        row = connection.execute(
+            """
+            SELECT id, email, role, permissions, created_at
+            FROM users
+            WHERE id = ?
+            """,
+            (int(user_id),),
+        ).fetchone()
+    return _safe_user(row)
+
+
+def create_user(
+    email: str,
+    password: str,
+    role: str = ROLE_MEMBER,
+    permissions: list[str] | tuple[str, ...] | None = None,
+    db_path: Path | str | None = None,
+) -> dict[str, Any]:
+    ensure_auth_database(db_path)
+    normalized_email = validate_email(email)
+    validated_password = validate_new_password(password)
+    requested_role = ROLE_PROTOTYPE_DEVELOPER if role == "member" else role
+    if requested_role not in TEAM_ROLES:
+        raise ValueError("Выберите роль из списка команды.")
+    selected_permissions = normalize_permissions(permissions or [])
+    if count_users(db_path) == 0:
+        normalized_role = ROLE_CAPTAIN
+        selected_permissions = list(SECTION_OPTIONS)
+    elif requested_role == ROLE_CAPTAIN:
+        raise ValueError("Жоба жетекшісі уже создан. Выберите роль участника.")
+    else:
+        normalized_role = requested_role
+    if normalized_role != ROLE_CAPTAIN and not selected_permissions:
+        raise ValueError("Выберите хотя бы один раздел для доступа.")
+    salt_hex, password_hash = hash_password(validated_password)
+    try:
+        with auth_connection(db_path) as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO users (
+                    email, password_hash, password_salt, role, permissions, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    normalized_email,
+                    password_hash,
+                    salt_hex,
+                    normalized_role,
+                    json.dumps(selected_permissions, ensure_ascii=False),
+                    datetime.now().isoformat(timespec="seconds"),
+                ),
+            )
+            user_id = int(cursor.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        raise ValueError("Пользователь с таким email уже существует.") from exc
+    user = get_user_by_id(user_id, db_path)
+    if user is None:
+        raise RuntimeError("Не удалось создать пользователя.")
+    return user
+
+
+def seed_initial_captain(
+    db_path: Path | str | None = None,
+) -> dict[str, Any] | None:
+    """Create the bundled captain account only when the user database is empty."""
+    ensure_auth_database(db_path)
+    if count_users(db_path) > 0 or not AUTH_SEED_PATH.is_file():
+        return None
+    try:
+        payload = json.loads(AUTH_SEED_PATH.read_text(encoding="utf-8"))
+        email = validate_email(str(payload["email"]))
+        salt = str(payload["password_salt"]).strip()
+        password_hash = str(payload["password_hash"]).strip()
+        bytes.fromhex(salt)
+        algorithm, iterations_text, digest_hex = password_hash.split("$", 2)
+        if (
+            algorithm != "pbkdf2_sha256"
+            or int(iterations_text) <= 0
+            or len(digest_hex) != 64
+        ):
+            return None
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+    try:
+        with auth_connection(db_path) as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO users (
+                    email, password_hash, password_salt, role, permissions, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    email,
+                    password_hash,
+                    salt,
+                    ROLE_CAPTAIN,
+                    json.dumps(list(SECTION_OPTIONS), ensure_ascii=False),
+                    datetime.now().isoformat(timespec="seconds"),
+                ),
+            )
+            user_id = int(cursor.lastrowid)
+    except sqlite3.IntegrityError:
+        return None
+    return get_user_by_id(user_id, db_path)
+
+
+def authenticate_user(
+    email: str,
+    password: str,
+    db_path: Path | str | None = None,
+) -> dict[str, Any] | None:
+    ensure_auth_database(db_path)
+    normalized_email = normalize_email(email)
+    if not normalized_email or not password:
+        return None
+    with auth_connection(db_path) as connection:
+        row = connection.execute(
+            """
+            SELECT id, email, password_hash, password_salt, role, permissions, created_at
+            FROM users
+            WHERE email = ?
+            """,
+            (normalized_email,),
+        ).fetchone()
+    if row is None or not verify_password(
+        password,
+        str(row["password_salt"]),
+        str(row["password_hash"]),
+    ):
+        return None
+    return _safe_user(row)
+
+
+def update_user_permissions(
+    user_id: int,
+    permissions: list[str] | tuple[str, ...],
+    db_path: Path | str | None = None,
+) -> bool:
+    user = get_user_by_id(user_id, db_path)
+    if user is None or user["role"] == ROLE_CAPTAIN:
+        return False
+    selected_permissions = normalize_permissions(permissions)
+    if not selected_permissions:
+        raise ValueError("Выберите хотя бы один раздел для доступа.")
+    with auth_connection(db_path) as connection:
+        connection.execute(
+            "UPDATE users SET permissions = ? WHERE id = ?",
+            (json.dumps(selected_permissions, ensure_ascii=False), int(user_id)),
+        )
+    return True
+
+
+def update_user_role(
+    user_id: int,
+    role: str,
+    db_path: Path | str | None = None,
+) -> bool:
+    user = get_user_by_id(user_id, db_path)
+    if user is None or user["role"] == ROLE_CAPTAIN:
+        return False
+    if role not in MEMBER_ROLES:
+        raise ValueError("Для участника доступны только роли команды.")
+    with auth_connection(db_path) as connection:
+        connection.execute(
+            "UPDATE users SET role = ? WHERE id = ?",
+            (role, int(user_id)),
+        )
+    return True
+
+
+def update_user_password(
+    user_id: int,
+    password: str,
+    db_path: Path | str | None = None,
+) -> bool:
+    user = get_user_by_id(user_id, db_path)
+    if user is None:
+        return False
+    validated_password = validate_new_password(password)
+    salt_hex, password_hash = hash_password(validated_password)
+    with auth_connection(db_path) as connection:
+        connection.execute(
+            "UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?",
+            (password_hash, salt_hex, int(user_id)),
+        )
+    return True
+
+
+def delete_user(
+    user_id: int,
+    db_path: Path | str | None = None,
+) -> bool:
+    user = get_user_by_id(user_id, db_path)
+    if user is None or user["role"] == ROLE_CAPTAIN:
+        return False
+    with auth_connection(db_path) as connection:
+        connection.execute("DELETE FROM users WHERE id = ?", (int(user_id),))
+    return True
+
+
+def allowed_sections_for(user: dict[str, Any] | None) -> tuple[str, ...]:
+    if not user:
+        return ()
+    if user.get("role") == ROLE_CAPTAIN:
+        return SECTION_OPTIONS
+    permissions = set(normalize_permissions(user.get("permissions", [])))
+    return tuple(section for section in SECTION_OPTIONS if section in permissions)
+
+
+def user_can_access(section: str, user: dict[str, Any] | None = None) -> bool:
+    current_user = user if user is not None else get_current_user()
+    if not current_user:
+        return False
+    if section == ADMIN_SECTION:
+        return current_user.get("role") == ROLE_CAPTAIN
+    return section in allowed_sections_for(current_user)
+
+
+def get_current_user() -> dict[str, Any] | None:
+    stored = st.session_state.get("auth_user")
+    if not isinstance(stored, dict) or "id" not in stored:
+        return None
+    user = get_user_by_id(int(stored["id"]))
+    if user is None:
+        st.session_state.pop("auth_user", None)
+        return None
+    st.session_state.auth_user = user
+    return user
+
+
+def login_user(user: dict[str, Any]) -> None:
+    st.session_state.auth_user = user
+    allowed = allowed_sections_for(user)
+    st.session_state.active_section = allowed[0] if allowed else HOME_SECTION
+
+
+def logout_user() -> None:
+    st.session_state.pop("auth_user", None)
+    st.session_state.pop("active_section", None)
+    st.toast("Вы вышли из аккаунта.")
+    st.rerun()
 @dataclass
 class LLMConfig:
     mode: str
@@ -1098,6 +1519,33 @@ def inject_styles() -> None:
             line-height: 1.12;
             letter-spacing: -0.025em;
         }
+        .st-key-auth_gate {
+            max-width: 460px !important;
+            margin: 48px auto !important;
+            padding: 24px !important;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: var(--surface);
+            box-shadow: var(--shadow);
+        }
+        .auth-brand {
+            margin-bottom: 14px;
+            text-align: center;
+        }
+        .auth-brand strong {
+            display: block;
+            color: var(--ink);
+            font-size: 1.45rem;
+            font-weight: 700;
+        }
+        .auth-brand span {
+            color: var(--muted);
+            font-size: 0.82rem;
+        }
+        .team-user-meta {
+            color: var(--muted);
+            font-size: 0.8rem;
+        }
         .hero-block p {
             margin: 0;
             color: var(--muted);
@@ -1636,6 +2084,10 @@ def inject_styles() -> None:
             .hero-block h1 {
                 font-size: 1.45rem;
             }
+            .st-key-auth_gate {
+                margin: 16px auto !important;
+                padding: 18px !important;
+            }
             .result-line {
                 font-size: 0.78rem;
                 white-space: normal;
@@ -1897,31 +2349,41 @@ def llm_config_issue(config: LLMConfig) -> str:
     return api_key_issue(config.api_key)
 
 
-def render_sidebar_navigation() -> None:
+def render_sidebar_navigation(user: dict[str, Any] | None = None) -> None:
+    current_user = user if user is not None else get_current_user()
+    allowed = allowed_sections_for(current_user)
     active = st.session_state.get("active_section", HOME_SECTION)
-    if active not in SECTION_OPTIONS:
-        active = HOME_SECTION
-    active_icon = SECTION_ICON_NAMES[active]
-    st.markdown(
-        f"""
-        <style>
-        [data-testid="stSidebar"] .st-key-sidebar_section_{active_icon} button {{
-            background: #ffffff !important;
-            border-color: #ffffff !important;
-            color: #0f1b33 !important;
-            box-shadow: 0 6px 16px rgba(6, 16, 36, 0.18) !important;
-        }}
-        [data-testid="stSidebar"] .st-key-sidebar_section_{active_icon} button * {{
-            color: #0f1b33 !important;
-            font-weight: 700 !important;
-        }}
-        </style>
-        """,
-        unsafe_allow_html=True,
+    valid_sections = set(allowed)
+    if current_user and current_user.get("role") == ROLE_CAPTAIN:
+        valid_sections.add(ADMIN_SECTION)
+    if active not in valid_sections:
+        active = allowed[0] if allowed else ""
+    active_icon = (
+        ADMIN_ICON_NAME
+        if active == ADMIN_SECTION
+        else SECTION_ICON_NAMES.get(active, "home")
     )
+    if active:
+        st.markdown(
+            f"""
+            <style>
+            [data-testid="stSidebar"] .st-key-sidebar_section_{active_icon} button {{
+                background: #ffffff !important;
+                border-color: #ffffff !important;
+                color: #0f1b33 !important;
+                box-shadow: 0 6px 16px rgba(6, 16, 36, 0.18) !important;
+            }}
+            [data-testid="stSidebar"] .st-key-sidebar_section_{active_icon} button * {{
+                color: #0f1b33 !important;
+                font-weight: 700 !important;
+            }}
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
     with st.container(key="sidebar_section_nav"):
         st.caption("РАЗДЕЛЫ ПРОЕКТА")
-        for section in SECTION_OPTIONS:
+        for section in allowed:
             st.button(
                 section,
                 icon=f":material/{SECTION_ICON_NAMES[section]}:",
@@ -1931,9 +2393,20 @@ def render_sidebar_navigation() -> None:
                 on_click=navigate_to_section,
                 args=(section,),
             )
+        if current_user and current_user.get("role") == ROLE_CAPTAIN:
+            st.button(
+                ADMIN_SECTION,
+                icon=f":material/{ADMIN_ICON_NAME}:",
+                key=f"sidebar_section_{ADMIN_ICON_NAME}",
+                type="secondary",
+                width="content",
+                on_click=navigate_to_section,
+                args=(ADMIN_SECTION,),
+            )
 
 
-def render_sidebar() -> LLMConfig:
+def render_sidebar(user: dict[str, Any] | None = None) -> LLMConfig:
+    current_user = user if user is not None else get_current_user()
     with st.sidebar:
         st.markdown(
             """
@@ -1945,7 +2418,7 @@ def render_sidebar() -> LLMConfig:
             unsafe_allow_html=True,
         )
 
-        render_sidebar_navigation()
+        render_sidebar_navigation(current_user)
 
         with st.container(key="sidebar_bottom_tools"):
             status_placeholder = st.empty()
@@ -1969,17 +2442,31 @@ def render_sidebar() -> LLMConfig:
 
 
 def navigate_to_section(section: str) -> None:
+    if not user_can_access(section):
+        st.toast("Нет доступа к этому разделу.")
+        return
     st.session_state.active_section = section
     st.rerun()
 
 
-def render_navigation() -> str:
+def render_navigation(user: dict[str, Any] | None = None) -> str:
+    current_user = user if user is not None else get_current_user()
+    allowed = allowed_sections_for(current_user)
+    if not allowed:
+        return ""
     selected = st.session_state.get("active_section") or HOME_SECTION
-    if selected not in SECTION_OPTIONS:
-        selected = HOME_SECTION
-    active_icon = SECTION_ICON_NAMES[selected]
-    st.markdown(
-        f"""
+    admin_active = (
+        selected == ADMIN_SECTION
+        and current_user is not None
+        and current_user.get("role") == ROLE_CAPTAIN
+    )
+    if selected not in allowed and not admin_active:
+        selected = allowed[0]
+        st.session_state.active_section = selected
+    if not admin_active:
+        active_icon = SECTION_ICON_NAMES[selected]
+        st.markdown(
+            f"""
         <style>
         .st-key-mobile_bottom_nav .st-key-mobile_section_{active_icon} button {{
             background: rgba(31, 79, 209, 0.09) !important;
@@ -1990,12 +2477,12 @@ def render_navigation() -> str:
         }}
         </style>
         """,
-        unsafe_allow_html=True,
-    )
+            unsafe_allow_html=True,
+        )
 
     with st.container(key="mobile_bottom_nav"):
-        nav_columns = st.columns(len(SECTION_OPTIONS), gap="small")
-        for column, section in zip(nav_columns, SECTION_OPTIONS):
+        nav_columns = st.columns(len(allowed), gap="small")
+        for column, section in zip(nav_columns, allowed):
             with column:
                 st.button(
                     "ИИ" if section == AI_ASSISTANT_SECTION else section,
@@ -2006,10 +2493,13 @@ def render_navigation() -> str:
                     on_click=navigate_to_section,
                     args=(section,),
                 )
-    return selected
+    return ADMIN_SECTION if admin_active else selected
 
 
 def open_assistant_mode(mode: str) -> None:
+    if not user_can_access(AI_ASSISTANT_SECTION):
+        st.toast("Нет доступа к ИИ-помощнику.")
+        return
     st.session_state.ai_assistant_mode = mode
     st.session_state.active_section = AI_ASSISTANT_SECTION
     st.rerun()
@@ -2356,7 +2846,11 @@ def mark_report_downloaded(state_key: str) -> None:
     st.toast("Отчёт скачан.")
 
 
-def render_sticky_header(active_section: str) -> None:
+def render_sticky_header(
+    active_section: str,
+    user: dict[str, Any] | None = None,
+) -> None:
+    current_user = user if user is not None else get_current_user()
     with st.container(key="top_sticky_header"):
         title_col, action_col = st.columns(
             [5, 2],
@@ -2374,6 +2868,37 @@ def render_sticky_header(active_section: str) -> None:
                 horizontal=True,
                 horizontal_alignment="right",
             ):
+                if current_user:
+                    with st.popover(
+                        "Профиль",
+                        icon=":material/account_circle:",
+                        width="content",
+                        help="Текущий пользователь и выход из аккаунта.",
+                    ):
+                        st.markdown(f"**{html.escape(str(current_user['email']))}**")
+                        st.caption(
+                            ROLE_LABELS.get(
+                                str(current_user.get("role")),
+                                ROLE_LABELS[ROLE_MEMBER],
+                            )
+                        )
+                        if current_user.get("role") == ROLE_CAPTAIN:
+                            if st.button(
+                                ADMIN_SECTION,
+                                width="content",
+                                key="profile_admin_button",
+                                on_click=navigate_to_section,
+                                args=(ADMIN_SECTION,),
+                                help="Открыть управление участниками и доступами.",
+                            ):
+                                pass
+                        if st.button(
+                            "Выйти",
+                            width="content",
+                            key="profile_logout_button",
+                            on_click=logout_user,
+                        ):
+                            pass
                 st.download_button(
                     "Сохранить проект",
                     data=project_export_bytes(),
@@ -2386,6 +2911,225 @@ def render_sticky_header(active_section: str) -> None:
                 )
         if active_section in {DOCUMENT_SECTION, DRAWING_SECTION}:
             render_flow_steps(current_flow_step(active_section))
+
+
+def render_auth_gate() -> None:
+    ensure_auth_database()
+    has_users = count_users() > 0
+    with st.container(key="auth_gate", border=True):
+        st.markdown(
+            """
+            <div class="auth-brand">
+                <strong>ProjectPilot AI</strong>
+                <span>Командное рабочее пространство</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if not has_users:
+            st.markdown("**Первый запуск: создайте Жоба жетекшісі**")
+            st.caption(
+                "Жоба жетекшісі — капитан команды. Он автоматически получает доступ "
+                "ко всем разделам и сможет добавлять участников по email, выбирать "
+                "их роль и отмечать зоны доступа."
+            )
+            with st.form("bootstrap_captain_form"):
+                email = st.text_input(
+                    "Email",
+                    key="bootstrap_email",
+                    placeholder="lead@example.com",
+                )
+                password = st.text_input(
+                    "Пароль",
+                    type="password",
+                    key="bootstrap_password",
+                )
+                confirm_password = st.text_input(
+                    "Повтор пароля",
+                    type="password",
+                    key="bootstrap_password_2",
+                )
+                submitted = st.form_submit_button(
+                    "Создать",
+                    type="primary",
+                    width="content",
+                )
+            if submitted:
+                if password != confirm_password:
+                    st.error("Пароли не совпадают.")
+                else:
+                    try:
+                        captain = create_user(
+                            email=email,
+                            password=password,
+                            role=ROLE_CAPTAIN,
+                            permissions=list(SECTION_OPTIONS),
+                        )
+                    except ValueError as exc:
+                        st.error(str(exc))
+                    else:
+                        login_user(captain)
+                        st.toast("Жоба жетекшісі создан.")
+                        st.rerun()
+            return
+
+        st.markdown("**Вход в платформу**")
+        st.caption("Логин и пароль выдаёт Жоба жетекшісі.")
+        with st.form("login_form"):
+            email = st.text_input(
+                "Email",
+                key="login_email",
+                placeholder="name@example.com",
+            )
+            password = st.text_input(
+                "Пароль",
+                type="password",
+                key="login_password",
+            )
+            submitted = st.form_submit_button(
+                "Войти",
+                type="primary",
+                width="content",
+            )
+        if submitted:
+            user = authenticate_user(email, password)
+            if user is None:
+                st.error("Неверный email или пароль.")
+            else:
+                login_user(user)
+                st.toast("Вы вошли в платформу.")
+                st.rerun()
+
+
+def render_team_admin_module(user: dict[str, Any]) -> None:
+    if not user_can_access(ADMIN_SECTION, user):
+        st.error("Управление командой доступно только Жоба жетекшісі.")
+        return
+    st.caption(
+        "Жоба жетекшісі добавляет участников по email, назначает роль и отмечает "
+        "зоны платформы, к которым у них есть доступ."
+    )
+    with st.container(key="team_add_member", border=True):
+        st.markdown("**Добавить участника**")
+        with st.form("create_team_member_form"):
+            email = st.text_input(
+                "Email",
+                key="new_member_email",
+                placeholder="member@example.com",
+            )
+            password = st.text_input(
+                "Пароль",
+                type="password",
+                key="new_member_password",
+                help="Минимум 8 символов. Пароль хранится только в виде хеша.",
+            )
+            role = st.selectbox(
+                "Роль",
+                MEMBER_ROLES,
+                format_func=lambda value: ROLE_LABELS[value],
+                key="new_member_role",
+            )
+            st.markdown("**Доступные разделы**")
+            zone_columns = st.columns(3)
+            selected_sections: list[str] = []
+            for index, section in enumerate(SECTION_OPTIONS):
+                with zone_columns[index % 3]:
+                    if st.checkbox(
+                        section,
+                        key=f"new_member_zone_{index}",
+                    ):
+                        selected_sections.append(section)
+            submitted = st.form_submit_button(
+                "Добавить",
+                type="primary",
+                width="content",
+            )
+        if submitted:
+            try:
+                created = create_user(
+                    email=email,
+                    password=password,
+                    role=role,
+                    permissions=selected_sections,
+                )
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.toast(f"Участник {created['email']} добавлен.")
+                st.rerun()
+
+    st.markdown("**Участники команды**")
+    users = list_users()
+    for member in users:
+        if member["role"] == ROLE_CAPTAIN:
+            with st.container(border=True):
+                st.markdown(f"**{html.escape(member['email'])}**")
+                st.caption("Жоба жетекшісі · капитан команды · полный доступ")
+            continue
+        permissions = member.get("permissions", [])
+        role_label = ROLE_LABELS.get(member["role"], ROLE_LABELS[ROLE_MEMBER])
+        with st.expander(
+            f"{member['email']} · {role_label} · разделов: {len(permissions)}",
+            expanded=False,
+        ):
+            st.caption(
+                "Выберите роль и отметьте разделы, которые будут доступны участнику."
+            )
+            current_role = (
+                member["role"] if member["role"] in MEMBER_ROLES else ROLE_MEMBER
+            )
+            new_role = st.selectbox(
+                "Роль",
+                MEMBER_ROLES,
+                index=MEMBER_ROLES.index(current_role),
+                format_func=lambda value: ROLE_LABELS[value],
+                key=f"member_role_{member['id']}",
+            )
+            zone_columns = st.columns(3)
+            updated_sections: list[str] = []
+            for index, section in enumerate(SECTION_OPTIONS):
+                with zone_columns[index % 3]:
+                    if st.checkbox(
+                        section,
+                        value=section in permissions,
+                        key=f"member_zone_{member['id']}_{index}",
+                    ):
+                        updated_sections.append(section)
+            new_password = st.text_input(
+                "Новый пароль",
+                type="password",
+                key=f"member_new_password_{member['id']}",
+                help="Оставьте пустым, чтобы не менять пароль.",
+            )
+            with st.container(
+                key=f"member_actions_{member['id']}",
+                horizontal=True,
+                horizontal_alignment="right",
+                gap="small",
+            ):
+                if st.button(
+                    "Сохранить",
+                    width="content",
+                    key=f"save_member_{member['id']}",
+                ):
+                    try:
+                        update_user_role(member["id"], new_role)
+                        update_user_permissions(member["id"], updated_sections)
+                        if new_password:
+                            update_user_password(member["id"], new_password)
+                    except ValueError as exc:
+                        st.error(str(exc))
+                    else:
+                        st.toast("Доступы участника обновлены.")
+                        st.rerun()
+                if st.button(
+                    "Удалить",
+                    width="content",
+                    key=f"delete_member_{member['id']}",
+                ):
+                    if delete_user(member["id"]):
+                        st.toast("Участник удалён.")
+                        st.rerun()
 
 
 def set_page_language() -> None:
@@ -4079,7 +4823,7 @@ def initialize_state() -> None:
             st.session_state[key] = value
     for task in st.session_state.tasks:
         task["status"] = normalize_task_status(task.get("status"))
-    if st.session_state.active_section not in SECTION_OPTIONS:
+    if st.session_state.active_section not in {*SECTION_OPTIONS, ADMIN_SECTION}:
         st.session_state.active_section = LEGACY_SECTION_MAP.get(
             st.session_state.active_section,
             HOME_SECTION,
@@ -4292,12 +5036,16 @@ def render_document_result(
         horizontal_alignment="right",
         gap="small",
     ):
+        can_add_tasks = user_can_access(TASKS_SECTION)
         add_clicked = st.button(
             "В задачи",
             icon=":material/add_task:",
             width="content",
             key="document_risks_to_tasks",
-            help="Добавить все высокие и средние риски в задачи.",
+            disabled=not can_add_tasks,
+            help="Добавить все высокие и средние риски в задачи."
+            if can_add_tasks
+            else "Нет доступа к разделу «Задачи».",
         )
         if pdf_report:
             st.download_button(
@@ -4995,8 +5743,14 @@ def render_mentor_module(config: LLMConfig, show_header: bool = True) -> None:
             "В задачи",
             width="content",
             key="mentor_to_crm",
-            help="Добавить следующие шаги оценки в задачи.",
+            disabled=not user_can_access(TASKS_SECTION),
+            help="Добавить следующие шаги оценки в задачи."
+            if user_can_access(TASKS_SECTION)
+            else "Нет доступа к разделу «Задачи».",
         ):
+            if not user_can_access(TASKS_SECTION):
+                st.error("Нет доступа к разделу «Задачи».")
+                return
             added = 0
             for item in result.get("next_steps", []):
                 if add_task(
@@ -5825,9 +6579,13 @@ def render_assistant_task_closer() -> None:
 
 
 def open_material_section(category: str) -> None:
+    target = AI_ASSISTANT_SECTION if category == KNOWLEDGE_CATEGORY else category
+    if not user_can_access(target):
+        st.toast("Нет доступа к этому разделу.")
+        return
     if category == KNOWLEDGE_CATEGORY:
         st.session_state.ai_assistant_mode = "База знаний"
-        st.session_state.active_section = AI_ASSISTANT_SECTION
+        st.session_state.active_section = target
     else:
         st.session_state.active_section = category
     st.rerun()
@@ -6129,12 +6887,9 @@ def render_smart_commands(config: LLMConfig) -> None:
 
 def render_ai_assistant_module(config: LLMConfig) -> None:
     default_mode = "База знаний"
-    assistant_options = [
-        "База знаний",
-        "Оценка проекта",
-        "Завершение задачи",
-        "Smart Commands",
-    ]
+    assistant_options = ["База знаний", "Оценка проекта"]
+    if user_can_access(TASKS_SECTION):
+        assistant_options.extend(["Завершение задачи", "Smart Commands"])
     if st.session_state.get("ai_assistant_mode") not in assistant_options:
         st.session_state.ai_assistant_mode = default_mode
     left_col, right_col = st.columns([7, 3], gap="large")
@@ -7691,7 +8446,9 @@ def render_drawing_result(
             "В задачи",
             icon=":material/add_task:",
             width="content",
-            disabled=analysis_failed or not crm_findings,
+            disabled=analysis_failed
+            or not crm_findings
+            or not user_can_access(TASKS_SECTION),
             help="Передать ошибки и предупреждения чертежа в задачи.",
         ):
             if not crm_findings:
@@ -7738,6 +8495,9 @@ def render_drawing_result(
                         width="content",
                     )
                 if submitted:
+                    if not user_can_access(TASKS_SECTION):
+                        st.error("Нет доступа к разделу «Задачи».")
+                        return
                     resolved_owner = (
                         custom_owner.strip()
                         if owner_choice == "Другое"
@@ -8114,6 +8874,8 @@ def render_overview(config: LLMConfig) -> None:
 
 
 def render_home(config: LLMConfig) -> None:
+    can_documents = user_can_access(DOCUMENT_SECTION)
+    can_tasks = user_can_access(TASKS_SECTION)
     st.markdown(
         """
         <div class="hero-block">
@@ -8135,14 +8897,18 @@ def render_home(config: LLMConfig) -> None:
             type="primary",
             width="content",
             key="home_check_document",
+            disabled=not can_documents,
             on_click=navigate_to_section,
             args=(DOCUMENT_SECTION,),
-            help="Открыть раздел Документы и загрузить файл.",
+            help="Открыть раздел Документы и загрузить файл."
+            if can_documents
+            else "Нет доступа к разделу «Документы».",
         )
         st.button(
             "Пример",
             width="content",
             key="home_demo_example",
+            disabled=not can_documents,
             on_click=load_demo_example,
             help="Загрузить демонстрационное ТЗ и выполнить структурную проверку.",
         )
@@ -8176,9 +8942,12 @@ def render_home(config: LLMConfig) -> None:
                 "Все →",
                 key="open_tasks_from_home",
                 width="content",
+                disabled=not can_tasks,
                 on_click=navigate_to_section,
                 args=(TASKS_SECTION,),
-                help="Открыть все задачи проекта.",
+                help="Открыть все задачи проекта."
+                if can_tasks
+                else "Нет доступа к разделу «Задачи».",
             )
 
     open_tasks = sorted(
@@ -8232,11 +9001,38 @@ def main() -> None:
         },
     )
     inject_styles()
-    initialize_state()
     set_page_language()
-    config = render_sidebar()
-    active_section = render_navigation()
-    render_sticky_header(active_section)
+    ensure_auth_database()
+    if not os.getenv(AUTH_DB_ENV):
+        seed_initial_captain()
+    user = get_current_user()
+    if user is None:
+        render_auth_gate()
+        return
+
+    initialize_state()
+    allowed_sections = allowed_sections_for(user)
+    if not allowed_sections:
+        st.session_state.active_section = HOME_SECTION
+        render_sticky_header("Нет доступа", user)
+        render_empty_state(
+            "lock",
+            "Жоба жетекшісі ещё не выдал доступ к разделам платформы.",
+        )
+        return
+
+    valid_sections = set(allowed_sections)
+    if user.get("role") == ROLE_CAPTAIN:
+        valid_sections.add(ADMIN_SECTION)
+    if st.session_state.get("active_section") not in valid_sections:
+        st.session_state.active_section = allowed_sections[0]
+
+    config = render_sidebar(user)
+    active_section = render_navigation(user)
+    if not active_section or not user_can_access(active_section, user):
+        active_section = allowed_sections[0]
+        st.session_state.active_section = active_section
+    render_sticky_header(active_section, user)
 
     if active_section == HOME_SECTION:
         render_home(config)
@@ -8248,6 +9044,8 @@ def main() -> None:
         render_crm_module()
     elif active_section == AI_ASSISTANT_SECTION:
         render_ai_assistant_module(config)
+    elif active_section == ADMIN_SECTION and user.get("role") == ROLE_CAPTAIN:
+        render_team_admin_module(user)
 
 
 if __name__ == "__main__":

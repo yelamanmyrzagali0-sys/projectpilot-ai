@@ -1,0 +1,13 @@
+{
+  "email": "captain@projectpilot.ai",
+  "password_salt": "1ec0be000dfde8879da6d5cb240cbe28",
+  "password_hash": "pbkdf2_sha256$210000$c20efab6b35cafc924b203cfe90b9e7512daaf16a0cc28aed3407b4919127151",
+  "role": "captain",
+  "permissions": [
+    "Главная",
+    "Документы",
+    "Чертежи",
+    "Задачи",
+    "ИИ-помощник"
+  ]
+}

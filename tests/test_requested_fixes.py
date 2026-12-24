@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import app
+from auth_support import AuthenticatedAppTestCase
 from streamlit.testing.v1 import AppTest
 
 
@@ -310,7 +311,7 @@ class DrawingLocalizationTests(unittest.TestCase):
         self.assertIn("Без привязки к месту", report)
 
 
-class DrawingNormsTests(unittest.TestCase):
+class DrawingNormsTests(AuthenticatedAppTestCase):
     def test_norms_live_in_json_and_are_marked_demo(self) -> None:
         path = PROJECT_ROOT / "data" / "norms_kz.json"
         self.assertTrue(path.is_file())
@@ -321,7 +322,7 @@ class DrawingNormsTests(unittest.TestCase):
         self.assertTrue(all(item.get("clause") == "—" for item in payload["norms"]))
 
     def test_drawing_section_shows_demo_norms_badge(self) -> None:
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         button = next(item for item in at.sidebar.button if item.label == app.DRAWING_SECTION)
         button.click().run()
         markdown = "\n".join(item.value for item in at.markdown)
@@ -329,15 +330,15 @@ class DrawingNormsTests(unittest.TestCase):
         self.assertFalse([item.message for item in at.exception])
 
 
-class BrandingTests(unittest.TestCase):
+class BrandingTests(AuthenticatedAppTestCase):
     def test_app_uses_projectpilot_brand_only(self) -> None:
         source = (PROJECT_ROOT / "app.py").read_text(encoding="utf-8")
         self.assertNotIn("NormaCheck AI", source)
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         self.assertEqual(at.session_state.project_profile["name"], "ProjectPilot AI")
 
 
-class DetailFixesTests(unittest.TestCase):
+class DetailFixesTests(AuthenticatedAppTestCase):
     def test_file_count_declension(self) -> None:
         self.assertEqual(app.russian_file_word(1), "файла")
         self.assertEqual(app.russian_file_word(21), "файла")
@@ -348,13 +349,13 @@ class DetailFixesTests(unittest.TestCase):
 
     def test_task_status_and_ui_details(self) -> None:
         self.assertEqual(app.TASK_STATUSES[0], "К выполнению")
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         labels = [item.label for item in at.button]
         self.assertIn("ИИ", labels)
         self.assertIn("padding-bottom: 80px", at.markdown[0].value)
 
     def test_smart_commands_empty_clear_and_human_undo(self) -> None:
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         next(
             item for item in at.sidebar.button if item.label == app.AI_ASSISTANT_SECTION
         ).click().run()
@@ -407,9 +408,9 @@ class DocxSupportTests(unittest.TestCase):
         self.assertIn("python-docx", (PROJECT_ROOT / "requirements.txt").read_text())
 
 
-class LayoutRestructureTests(unittest.TestCase):
+class LayoutRestructureTests(AuthenticatedAppTestCase):
     def test_home_hero_and_one_primary_button(self) -> None:
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         labels = [item.label for item in at.button]
         self.assertIn("Проверить документ", labels)
         self.assertIn("Пример", labels)
@@ -422,7 +423,7 @@ class LayoutRestructureTests(unittest.TestCase):
         )
 
     def test_each_screen_has_exactly_one_primary_button(self) -> None:
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         for section in app.SECTION_OPTIONS:
             with self.subTest(section=section):
                 next(
@@ -433,7 +434,7 @@ class LayoutRestructureTests(unittest.TestCase):
                 self.assertFalse([item.message for item in at.exception])
 
     def test_ai_assistant_has_five_prompt_chips_and_sources(self) -> None:
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         next(
             item for item in at.sidebar.button if item.label == app.AI_ASSISTANT_SECTION
         ).click().run()
@@ -470,7 +471,7 @@ class LayoutRestructureTests(unittest.TestCase):
         self.assertNotIn("status-select", source)
 
     def test_demo_example_loads_document_with_critical_risk(self) -> None:
-        at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30).run()
+        at = self.new_app()
         demo_button = next(item for item in at.button if item.label == "Пример")
         demo_button.click().run()
         self.assertEqual(at.session_state.active_section, app.DOCUMENT_SECTION)

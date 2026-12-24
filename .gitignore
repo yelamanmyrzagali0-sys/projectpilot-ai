@@ -12,3 +12,4 @@ ProjectPilot-AI-Platform-Review.docx
 platform_data_inventory.json
 output/docx/
 output/pdf/
+data/projectpilot_auth.sqlite3*
